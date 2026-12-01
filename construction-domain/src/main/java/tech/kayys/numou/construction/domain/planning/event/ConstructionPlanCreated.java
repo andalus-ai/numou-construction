@@ -1,0 +1,15 @@
+package tech.kayys.numou.construction.domain.planning.event;
+
+import tech.kayys.numou.foundation.domain.event.DomainEvent;
+import java.time.Instant;
+import java.util.UUID;
+
+public record ConstructionPlanCreated(
+        UUID eventId,
+        Instant occurredAt,
+        UUID planId,
+        UUID projectId,
+        String planName
+) implements DomainEvent {
+    @Override public String eventType() { return "construction.plan-created"; }
+}
