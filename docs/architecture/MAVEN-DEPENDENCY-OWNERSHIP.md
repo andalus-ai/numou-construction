@@ -71,9 +71,10 @@ the Construction reactor.
 has no GitHub Releases/tags visible through the repository API, and no successful
 consumer resolution from GitHub Packages was established in this milestone.
 Do not interpret the CI bootstrap as proof that the parent, platform BOM, or
-Construction dependencies are published. The shared parent POM declares the
-GitHub Packages repository; consumers also need Maven credentials for server id
-`github`.
+Construction dependencies are published. The shared parent POM configures GitHub Packages as its deployment destination
+through `distributionManagement`; that alone does not add a dependency repository
+to a consumer. Consumers must configure the GitHub Packages repository URL and
+Maven credentials for server id `github` in their Maven settings.
 
 The next release milestone must:
 - publish the shared parent and platform BOM to GitHub Packages;
