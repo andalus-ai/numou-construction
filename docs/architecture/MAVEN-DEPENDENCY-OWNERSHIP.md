@@ -68,7 +68,7 @@ canonical parent into the CI runner's isolated Maven cache before validating
 the Construction reactor.
 
 **External package resolution remains unverified.** The Core repository currently
-has no GitHub Releases/tags visible through the repository API, and no successful
+has no GitHub Releases returned by the repository API (tags were not verified), and no successful
 consumer resolution from GitHub Packages was established in this milestone.
 Do not interpret the CI bootstrap as proof that the parent, platform BOM, or
 Construction dependencies are published. The shared parent POM configures GitHub Packages as its deployment destination
