@@ -1,0 +1,108 @@
+name: Construction Maven model
+
+on:
+  pull_request:
+    paths:
+      - "pom.xml"
+      - "bom/**"
+      - "construction-*/pom.xml"
+      - ".github/workflows/construction-maven-model.yml"
+  push:
+    branches: [main]
+    paths:
+      - "pom.xml"
+      - "bom/**"
+      - "construction-*/pom.xml"
+      - ".github/workflows/construction-maven-model.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  maven-model:
+    name: Validate reactor and dependency model
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Construction
+        uses: actions/checkout@v4
+
+      - name: Check out the pinned Numou Core parent source
+        uses: actions/checkout@v4
+        with:
+          repository: andalus-ai/numu
+          ref: 668de78f776d98a3c92351dcd463356a63771f69
+          path: numu-core
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Install the shared parent from its source checkout
+        run: mvn -B -ntp -f numu-core/core/parent/pom.xml install
+
+      - name: Assert Construction Maven coordinates and reactor
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+
+          def read(path):
+              return ET.parse(path).getroot()
+
+          root = read("pom.xml")
+          parent = root.find("m:parent", ns)
+          assert parent is not None
+          assert parent.findtext("m:groupId", namespaces=ns) == "tech.kayys.numou"
+          assert parent.findtext("m:artifactId", namespaces=ns) == "numou-parent"
+          assert parent.findtext("m:version", namespaces=ns) == "0.1.0-SNAPSHOT"
+          assert parent.find("m:relativePath", ns) is not None
+          assert (parent.findtext("m:relativePath", namespaces=ns) or "").strip() == ""
+
+          modules = [m.text for m in root.findall("m:modules/m:module", ns)]
+          assert modules == [
+              "construction-domain",
+              "construction-spi",
+              "construction-application",
+              "construction-adapter",
+              "bom",
+          ], modules
+
+          bom = read("bom/pom.xml")
+          bom_parent = bom.find("m:parent", ns)
+          assert bom_parent is not None
+          assert bom_parent.findtext("m:artifactId", namespaces=ns) == "numou-parent"
+          assert bom.findtext("m:artifactId", namespaces=ns) == "numou-construction-bom"
+
+          managed = {
+              d.findtext("m:artifactId", namespaces=ns)
+              for d in bom.findall("m:dependencyManagement/m:dependencies/m:dependency", ns)
+          }
+          expected = {
+              "numou-construction",
+              "numou-construction-domain",
+              "numou-construction-spi",
+              "numou-construction-application",
+              "numou-construction-adapter",
+              "numou-foundation",
+              "numou-foundation-application",
+              "numou-foundation-adapter",
+              "numou-project-domain",
+              "numou-quantity-domain",
+              "numou-scope-domain",
+              "numou-scope-spi",
+              "numou-scope-postgres-adapter",
+              "numou-document",
+              "numou-document-application",
+          }
+          assert managed == expected, (sorted(managed), sorted(expected))
+          print("Construction parent, reactor, BOM identity and direct dependency catalog are consistent.")
+          PY
+
+      - name: Validate the Maven reactor model
+        run: mvn -B -ntp -f pom.xml validate
