@@ -47,9 +47,11 @@ The intended dependency direction is inward: adapters implement ports; applicati
 
 ## Build and verification
 
-The repository is still being decoupled from the original Numou Core reactor. The root Maven POM currently inherits from a relative path into the former Core checkout (`../core/framework/pom.xml`). A clean standalone build is therefore **not yet guaranteed**.
+The Construction reactor now inherits from the repository-neutral `tech.kayys.numou:numou-parent:0.1.0-SNAPSHOT` using an empty `relativePath`. The canonical parent source is `core/parent/pom.xml` in [Numou Core](https://github.com/andalus-ai/numu); the platform-wide `numou-bom` is separately owned by Core, while this repository publishes `numou-construction-bom`.
 
-Do not claim a successful standalone build until the shared `numou-parent` and `numou-bom` artifacts are published and resolvable, the capability POMs use the agreed extraction pattern, and a clean environment build succeeds. See [Maven extraction strategy in Numou Core](https://github.com/andalus-ai/numu/blob/main/docs/architecture/MAVEN-REPOSITORY-EXTRACTION-STRATEGY.md).
+The shared parent declares GitHub Packages at `https://maven.pkg.github.com/andalus-ai/numu`. No Core release/tag or successful external package resolution was verified during this milestone, so independent consumer resolution is **not yet proven**. The Construction CI therefore checks out Core, installs only the canonical shared parent into its isolated Maven cache, and validates the complete Construction Maven model. This is a model-validation gate, not a compilation or unit-test pass.
+
+For external consumers, configure Maven credentials for server id `github` and ensure the matching parent, platform BOM, and capability artifacts have been published to GitHub Packages. The next release gate must verify a clean consumer build using only published artifacts. See [Maven dependency ownership](docs/architecture/MAVEN-DEPENDENCY-OWNERSHIP.md) and [Maven extraction strategy in Numou Core](https://github.com/andalus-ai/numu/blob/main/docs/architecture/MAVEN-REPOSITORY-EXTRACTION-STRATEGY.md).
 
 Current verification entry points include:
 
