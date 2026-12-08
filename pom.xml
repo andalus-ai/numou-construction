@@ -28,5 +28,6 @@
         <module>construction-spi</module>
         <module>construction-application</module>
         <module>construction-adapter</module>
+        <module>bom</module>
     </modules>
 </project>
