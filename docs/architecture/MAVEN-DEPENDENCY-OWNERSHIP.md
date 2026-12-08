@@ -49,9 +49,9 @@ infrastructure dependencies.
 5. All Numou capability coordinates currently follow the platform release
    version. If capability releases become independently versioned, replace
    `${project.version}` with the version property exported by the platform BOM.
-6. Keep the shared parent relative path change blocked until the platform parent
-   and BOM are published and a clean checkout resolves them from the configured
-   artifact repository. Never rely on a sibling checkout in CI.
+6. Keep `relativePath` empty for the shared parent; never point to a sibling Core checkout.
+   External package resolution remains a release gate and must be proven with a
+   clean consumer before declaring the capability independently consumable.
 
 ## Shared parent and package-resolution status
 
