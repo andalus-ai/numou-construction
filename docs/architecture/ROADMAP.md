@@ -29,11 +29,11 @@ The source tree has hundreds of Java files and a meaningful test/runbook surface
 ### M0 findings requiring follow-up
 
 1. **No root README or repository-local agent guidance was present** in the inspected root tree; this PR adds both.
-2. **The root Maven parent is still coupled to the former monorepo checkout** through `../core/framework/pom.xml`. A clean standalone build is not yet established.
-3. **The capability BOM needs correction and verification.** Its current artifact identity is `numou-bom` (the shared platform BOM name), and the root aggregator currently does not list `bom` as a module. Do not publish it until it has a unique construction-specific artifactId and its managed dependency list is reconciled with actual public contracts.
-4. **No repository-local `.github/workflows/` files were present** in the inspected tree. CI/release workflows are a follow-up after the shared parent and dependency publication path is verified.
-5. The root POM references a parent version `0.1.0-SNAPSHOT` using a relative path. Numou Core's extraction strategy defines the intended `numou-parent` / `numou-bom` pattern, but explicitly conditions consumer adoption on publication and clean dependency resolution. Do not switch prematurely.
-6. The root tree did not contain a conventional root-level README; existing detailed technical runbooks are retained and should be linked, not replaced with generic claims.
+2. **Shared Maven parent adopted, external resolution still pending.** The root POM now inherits from `tech.kayys.numou:numou-parent:0.1.0-SNAPSHOT` with an empty `relativePath`. CI bootstraps this parent from the Numou Core source checkout; GitHub Packages consumer resolution is not yet proven.
+3. **Capability BOM identity and reactor membership corrected.** The copied platform BOM is now `numou-construction-bom`, limited to Construction artifacts and direct dependencies, and included in the root reactor. Its full transitive/public-contract inventory remains a follow-up.
+4. **Repository CI added for Maven model validation.** The workflow validates the parent/BOM coordinates and complete reactor model. It does not yet compile modules, run unit tests, run PostgreSQL integration tests, or publish packages.
+5. **Release publication remains unverified.** Numou Core declares GitHub Packages distribution, but no GitHub Release or external package-consumer resolution was verified during this audit. Do not equate local CI bootstrap with package publication.
+6. Existing technical runbooks, migrations, static checks and PostgreSQL integration scripts remain the verification baseline; preserve them and link them from the root documentation.
 
 These are repository observations, not claims that every module or workflow is broken. The actual clean build, package publication, integration tests, and consumer compatibility remain to be demonstrated.
 
@@ -61,9 +61,12 @@ This is the destination ownership model. The current Maven dependency graph must
 - [x] Inspect current root layout, module POMs, scripts, migrations and runbooks.
 - [x] Record the extraction risks and ownership model.
 - [x] Add repository onboarding and contributor/agent guardrails.
-- [ ] Verify clean build against published shared Maven artifacts.
+- [x] Give the Construction BOM a unique artifactId and include it in the root reactor.
+- [x] Adopt the canonical Numou shared parent coordinate with no workspace-relative parent path.
+- [x] Add CI for shared-parent bootstrap and Maven model/reactor validation.
+- [ ] Verify clean build against published shared Maven artifacts from a clean consumer.
 - [ ] Inventory every cross-capability dependency and consumer contract.
-- [ ] Add CI once the supported clean-build path is reproducible.
+- [ ] Extend CI to compilation, hermetic unit tests and opt-in PostgreSQL integration.
 
 **Exit:** reproducible baseline, dependency inventory, and documented pre-existing failures.
 
@@ -139,7 +142,7 @@ Every milestone that changes behavior must preserve:
 
 ## 6. Build and release gate
 
-Numou Core's [Maven extraction strategy](https://github.com/andalus-ai/numu/blob/main/docs/architecture/MAVEN-REPOSITORY-EXTRACTION-STRATEGY.md) defines the shared `tech.kayys.numou:numou-parent` and `numou-bom` artifacts. Destination repositories should adopt that parent only after the shared artifacts are published and resolvable with read credentials in a clean environment.
+Numou Core's [Maven extraction strategy](https://github.com/andalus-ai/numu/blob/main/docs/architecture/MAVEN-REPOSITORY-EXTRACTION-STRATEGY.md) defines the shared `tech.kayys.numou:numou-parent` and `numou-bom` artifacts. Construction has adopted the parent coordinate and added source-bootstrap model validation. External artifact resolution remains a release gate until the parent, platform BOM and all direct dependencies are published and resolved by a clean consumer with read credentials.
 
 The construction BOM must be named `numou-construction-bom` and manage this repository's artifacts plus only verified public dependencies. It must not duplicate the platform BOM or import another capability's implementation stack indiscriminately.
 
