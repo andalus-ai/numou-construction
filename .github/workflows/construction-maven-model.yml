@@ -51,8 +51,9 @@ jobs:
         run: mvn -B -ntp -f pom.xml validate
 
       - name: Assert repository-neutral parent and capability BOM coordinates
-        shell: python
+        shell: bash
         run: |
+          python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
@@ -85,3 +86,4 @@ jobs:
           }
           assert modules == expected, f"Unexpected reactor modules: {modules}"
           print("Construction Maven parent, BOM and reactor coordinates are consistent.")
+          PY
