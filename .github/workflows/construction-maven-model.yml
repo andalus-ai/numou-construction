@@ -27,11 +27,11 @@ jobs:
       - name: Check out Construction
         uses: actions/checkout@v4
 
-      - name: Check out the pinned Numou Core parent source
+      - name: Check out Numou Core parent source
         uses: actions/checkout@v4
         with:
           repository: andalus-ai/numu
-          ref: 668de78f776d98a3c92351dcd463356a63771f69
+          ref: main
           path: numu-core
 
       - name: Set up Java 21
