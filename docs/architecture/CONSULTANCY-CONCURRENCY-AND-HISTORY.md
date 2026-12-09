@@ -1,12 +1,27 @@
 # Consultancy concurrency and immutable history contract
 
-**Status:** M1.3 design/acceptance contract. This document does not claim that persistence implementation or PostgreSQL concurrency tests are complete.
+**Status:** M1.3 implementation in progress. The current branch adds a database guard and PostgreSQL test source; tests have not yet been executed.
 
 ## Purpose
 
 Consultancy lifecycle commands must remain correct when requests are retried, two authorized reviewers act concurrently, a process fails between writes, or an accepted deliverable is later revised. Application-level preflight checks are not concurrency control: the database transaction must decide which competing transition wins.
 
 This contract applies to engagement and deliverable lifecycle writes. It does not prescribe a new generic workflow engine or duplicate shared Numou audit/document capabilities.
+
+
+## Audit findings and implementation status
+
+The audit of the M1.2 base found that several requested controls already exist and should be preserved rather than reimplemented:
+
+- Engagement lifecycle updates are tenant-scoped conditional SQL updates guarded by expected status and scope revision.
+- Deliverable lifecycle updates are tenant-scoped conditional SQL updates guarded by expected status and revision. A zero-row update raises a concurrency conflict.
+- Deliverable history is stored as point-in-time snapshots, tenant-scoped, and protected by a database trigger against UPDATE and DELETE.
+- Consultancy lifecycle handlers append history (for deliverables) and outbox events through the transaction-bound command context after the conditional update. The PostgreSQL transaction runner rolls back the transaction when the returned Uni fails.
+- Existing integration tests cover stale engagement/deliverable writes sequentially; they do not previously establish the competing review race with two transactions.
+
+This implementation branch adds a database trigger that rejects UPDATE or DELETE of a deliverable whose persisted status is already ACCEPTED. It also adds PostgreSQL test source for direct mutation attempts and two simultaneous transactions that both read SUBMITTED before attempting ACCEPT/REJECT. These tests still require execution against the configured PostgreSQL integration environment.
+
+**Remaining evidence limitation:** the consultancy history snapshot currently records title/description/review metadata but not the Document link IDs or a deliverable revision binding for each evidence link. Document links are owned by the Document capability and attached through a separate saga; they are not part of the Construction command transaction. Therefore this branch does not claim that accepted evidence relationships are frozen. A follow-up must define a version-pinned evidence snapshot/close rule through public Document contracts, without reaching into Document tables or pretending the cross-capability saga is atomic.
 
 ## Required persistence invariants
 
