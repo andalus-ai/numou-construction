@@ -51,21 +51,19 @@ public final class CreateConsultancyDeliverableHandler {
             return Uni.createFrom().failure(new IllegalStateException(
                     "Deliverables can only be created for an active consultancy engagement"));
         }
-        { 
-                    ConsultancyDeliverable deliverable = ConsultancyDeliverable.create(
-                            ConsultancyEngagementId.of(engagement.id().value()),
-                            engagement.clientOrganizationId(), engagement.consultantOrganizationId(),
-                            command.code(), command.title(), command.description());
-                    return tx.consultancy().saveDeliverable(command.context().tenantId(), deliverable)
-                            .flatMap(saved -> tx.consultancy().appendDeliverableHistory(
-                                            command.context().tenantId(), snapshot(saved,
-                                                    ConsultancyDeliverableHistoryEntry.Action.CREATED,
-                                                    command.context().actorId()))
-                                    .flatMap(nothing -> tx.appendOutboxEvent(event(command, saved)))
-                                    .map(nothing -> new ConsultancyDeliverableReceipt(
-                                            saved.id().value(), saved.engagementId().value(),
-                                            saved.revision(), saved.status())));
-                });
+        ConsultancyDeliverable deliverable = ConsultancyDeliverable.create(
+                ConsultancyEngagementId.of(engagement.id().value()),
+                engagement.clientOrganizationId(), engagement.consultantOrganizationId(),
+                command.code(), command.title(), command.description());
+        return tx.consultancy().saveDeliverable(command.context().tenantId(), deliverable)
+                .flatMap(saved -> tx.consultancy().appendDeliverableHistory(
+                                command.context().tenantId(), snapshot(saved,
+                                        ConsultancyDeliverableHistoryEntry.Action.CREATED,
+                                        command.context().actorId()))
+                        .flatMap(nothing -> tx.appendOutboxEvent(event(command, saved)))
+                        .map(nothing -> new ConsultancyDeliverableReceipt(
+                                saved.id().value(), saved.engagementId().value(),
+                                saved.revision(), saved.status())));
     }
 
     private Uni<Void> authorize(
