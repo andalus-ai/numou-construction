@@ -36,11 +36,14 @@ public final class ChangeConsultancyDeliverableHandler {
         Objects.requireNonNull(command, "command");
         String tenantId = command.context().tenantId();
         String fingerprint = fingerprint(command);
-        return idempotency.execute(tenantId, command.idempotencyKey(), OPERATION, fingerprint,
-                clock.instant(), ConsultancyDeliverableReceipt.class, tx ->
-                        tx.consultancy().findDeliverable(tenantId,
-                                        ConsultancyDeliverableId.of(command.deliverableId()))
-                                .flatMap(found -> mutateAndPersist(tx, command, found)));
+        return idempotency.executeAuthorized(tenantId, command.idempotencyKey(), OPERATION, fingerprint,
+                clock.instant(), ConsultancyDeliverableReceipt.class,
+                tx -> tx.consultancy().findDeliverable(tenantId,
+                                ConsultancyDeliverableId.of(command.deliverableId()))
+                        .flatMap(found -> authorize(command, found)),
+                tx -> tx.consultancy().findDeliverable(tenantId,
+                                ConsultancyDeliverableId.of(command.deliverableId()))
+                        .flatMap(found -> mutateAndPersist(tx, command, found)));
     }
 
     private Uni<ConsultancyDeliverableReceipt> mutateAndPersist(
@@ -48,6 +51,28 @@ public final class ChangeConsultancyDeliverableHandler {
             ChangeConsultancyDeliverableCommand command,
             Optional<ConsultancyDeliverable> found) {
         if (found.isEmpty()) return Uni.createFrom().failure(new ConsultancyDeliverableNotFoundException());
+        ConsultancyDeliverable deliverable = found.get();
+        switch (command.action()) {
+            case SUBMIT -> deliverable.submit();
+            case ACCEPT -> deliverable.accept(deliverable.clientOrganizationId(), command.reviewComment());
+            case REJECT -> deliverable.reject(deliverable.clientOrganizationId(), command.reviewComment());
+            case REVISE -> deliverable.revise(command.title(), command.description());
+        }
+        return tx.consultancy().updateDeliverable(command.context().tenantId(), deliverable)
+                .flatMap(saved -> tx.consultancy().appendDeliverableHistory(
+                                command.context().tenantId(), historyEntry(command, saved))
+                        .flatMap(nothing -> tx.appendOutboxEvent(event(command, saved)))
+                        .map(nothing -> new ConsultancyDeliverableReceipt(
+                                saved.id().value(), saved.engagementId().value(),
+                                saved.revision(), saved.status())));
+    }
+
+    private Uni<Void> authorize(
+            ChangeConsultancyDeliverableCommand command,
+            Optional<ConsultancyDeliverable> found) {
+        if (found.isEmpty()) {
+            return Uni.createFrom().failure(new ConsultancyDeliverableNotFoundException());
+        }
         ConsultancyDeliverable deliverable = found.get();
         boolean consultantAction = command.action() == ChangeConsultancyDeliverableCommand.Action.SUBMIT
                 || command.action() == ChangeConsultancyDeliverableCommand.Action.REVISE;
@@ -59,22 +84,7 @@ public final class ChangeConsultancyDeliverableHandler {
             case ACCEPT, REJECT -> ConsultancyAuthorization.Action.REVIEW_DELIVERABLE;
         };
         return authorization.require(new ConsultancyAuthorization.AuthorizationRequest(
-                        command.context().tenantId(), command.context().actorId(), organizationId, requiredAction))
-                .flatMap(ignored -> {
-                    switch (command.action()) {
-                        case SUBMIT -> deliverable.submit();
-                        case ACCEPT -> deliverable.accept(organizationId, command.reviewComment());
-                        case REJECT -> deliverable.reject(organizationId, command.reviewComment());
-                        case REVISE -> deliverable.revise(command.title(), command.description());
-                    }
-                    return tx.consultancy().updateDeliverable(command.context().tenantId(), deliverable)
-                            .flatMap(saved -> tx.consultancy().appendDeliverableHistory(
-                                            command.context().tenantId(), historyEntry(command, saved))
-                                    .flatMap(nothing -> tx.appendOutboxEvent(event(command, saved)))
-                                    .map(nothing -> new ConsultancyDeliverableReceipt(
-                                            saved.id().value(), saved.engagementId().value(),
-                                            saved.revision(), saved.status())));
-                });
+                command.context().tenantId(), command.context().actorId(), organizationId, requiredAction));
     }
 
     private ConsultancyDeliverableHistoryEntry historyEntry(
