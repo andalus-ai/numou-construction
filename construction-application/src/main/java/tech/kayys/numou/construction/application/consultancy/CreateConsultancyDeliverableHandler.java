@@ -35,8 +35,10 @@ public final class CreateConsultancyDeliverableHandler {
     public Uni<ConsultancyDeliverableReceipt> handle(CreateConsultancyDeliverableCommand command) {
         Objects.requireNonNull(command, "command");
         String tenantId = command.context().tenantId();
-        return idempotency.execute(tenantId, command.idempotencyKey(), OPERATION,
+        return idempotency.executeAuthorized(tenantId, command.idempotencyKey(), OPERATION,
                 fingerprint(command), clock.instant(), ConsultancyDeliverableReceipt.class,
+                tx -> tx.consultancy().findEngagement(tenantId, ConsultancyEngagementId.of(command.engagementId()))
+                        .flatMap(found -> authorize(command, found)),
                 tx -> tx.consultancy().findEngagement(tenantId, ConsultancyEngagementId.of(command.engagementId()))
                         .flatMap(found -> create(tx, command, found)));
     }
@@ -49,10 +51,7 @@ public final class CreateConsultancyDeliverableHandler {
             return Uni.createFrom().failure(new IllegalStateException(
                     "Deliverables can only be created for an active consultancy engagement"));
         }
-        return authorization.require(new ConsultancyAuthorization.AuthorizationRequest(
-                        command.context().tenantId(), command.context().actorId(),
-                        engagement.consultantOrganizationId(), ConsultancyAuthorization.Action.CREATE_DELIVERABLE))
-                .flatMap(ignored -> {
+        { 
                     ConsultancyDeliverable deliverable = ConsultancyDeliverable.create(
                             ConsultancyEngagementId.of(engagement.id().value()),
                             engagement.clientOrganizationId(), engagement.consultantOrganizationId(),
@@ -67,6 +66,20 @@ public final class CreateConsultancyDeliverableHandler {
                                             saved.id().value(), saved.engagementId().value(),
                                             saved.revision(), saved.status())));
                 });
+    }
+
+    private Uni<Void> authorize(
+            CreateConsultancyDeliverableCommand command,
+            Optional<ConsultancyEngagement> found) {
+        if (found.isEmpty()) return Uni.createFrom().failure(new ConsultancyEngagementNotFoundException());
+        ConsultancyEngagement engagement = found.get();
+        if (engagement.status() != ConsultancyEngagementStatus.ACTIVE) {
+            return Uni.createFrom().failure(new IllegalStateException(
+                    "Deliverables can only be created for an active consultancy engagement"));
+        }
+        return authorization.require(new ConsultancyAuthorization.AuthorizationRequest(
+                command.context().tenantId(), command.context().actorId(),
+                engagement.consultantOrganizationId(), ConsultancyAuthorization.Action.CREATE_DELIVERABLE));
     }
 
     private ConsultancyDeliverableHistoryEntry snapshot(ConsultancyDeliverable d,
