@@ -81,13 +81,15 @@ This is the intended ownership model. The current Maven graph must be checked ag
 
 ### M1 — Consultancy lifecycle hardening
 
+- [x] Consultancy engagement creation now appends `ConsultancyEngagement.Created` to the transactional outbox in the same transaction as the aggregate write and idempotency outcome.
+- [x] Add an opt-in PostgreSQL integration test proving command replay returns the original receipt and does not duplicate the creation event.
 - [ ] Complete tenant-scoped authorization for engagement and deliverable commands.
-- [ ] Verify create, scope revision, submit, review, reject, resubmit, accept, and close transitions.
+- [ ] Verify create, scope revision, submit, review, reject, resubmit, accept, and close transitions end-to-end.
 - [ ] Ensure immutable deliverable revisions and evidence links.
-- [ ] Verify transactional persistence, idempotency, and durable event publication.
+- [ ] Verify transactional persistence, idempotency, and durable event publication for every lifecycle transition.
 - [ ] Add concurrency and replay tests for competing reviewers and duplicate commands.
 
-**Exit:** complete lifecycle tests against in-memory and PostgreSQL adapters, including authorization and replay.
+**Exit:** complete lifecycle tests against in-memory and PostgreSQL adapters, including authorization and replay. The new PostgreSQL test is opt-in and has not yet been executed in this change.
 
 ### M2 — Indonesian compliance profiles
 
