@@ -38,13 +38,13 @@ public final class CreateConsultancyEngagementHandler {
         var context = command.context();
         String tenantId = context.tenantId();
         String fingerprint = fingerprint(command);
-        return idempotency.execute(
+        return idempotency.executeAuthorized(
                 tenantId, command.idempotencyKey(), OPERATION, fingerprint,
                 clock.instant(), ConsultancyEngagementReceipt.class,
                 tx -> authorization.require(new ConsultancyAuthorization.AuthorizationRequest(
-                                tenantId, context.actorId(), command.clientOrganizationId(),
-                                ConsultancyAuthorization.Action.CREATE_ENGAGEMENT))
-                        .flatMap(ignored -> {
+                        tenantId, context.actorId(), command.clientOrganizationId(),
+                        ConsultancyAuthorization.Action.CREATE_ENGAGEMENT)),
+                tx -> {
                             ConsultancyEngagement engagement = ConsultancyEngagement.create(
                                     command.projectId(), command.clientOrganizationId(),
                                     command.consultantOrganizationId(), command.engagementNumber(),
@@ -54,7 +54,7 @@ public final class CreateConsultancyEngagementHandler {
                                             .map(nothing -> new ConsultancyEngagementReceipt(
                                                     saved.id().value(), saved.engagementNumber(),
                                                     saved.status(), saved.scopeRevision())));
-                        }));
+                        });
     }
 
     private TransactionalOutboxEvent event(
