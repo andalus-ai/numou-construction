@@ -22,6 +22,7 @@ These rules apply to human contributors and AI coding agents.
 - Model Istisna' as an optional contract/governance profile with explicit acceptance, delivery, variation, and payment conditions. Do not apply Sharia rules to ordinary construction contracts.
 - Do not treat a tenant ID or resource ID supplied by a caller as authorization. Derive trusted tenant and actor context at the application boundary and enforce tenant isolation in persistence.
 - For retried commands, define idempotency scope and payload-conflict behavior. For durable side effects, use transactional outbox/inbox semantics where required; make retries, lease fencing, terminal failures, and replay observable.
+- Treat idempotency keys only as replay identifiers, never as authorization credentials. Security-sensitive commands must authorize every submission, including completed replays, through `IdempotentCommandExecutor.executeAuthorized(...)` before returning a stored outcome. See [the idempotency authorization contract](docs/architecture/IDEMPOTENCY-AUTHORIZATION.md).
 
 ## Persistence and migrations
 
