@@ -128,6 +128,62 @@ class IdempotentCommandExecutorTest {
     }
 
     @Test
+    void authorizedReplayRunsAuthorizationButDoesNotRunAction() {
+        var outcome = new CommandIdempotencyStore.StoredOutcome(
+                OPERATION, FINGERPRINT, "COMPLETED", "json:previous-result");
+        FakeContext context = new FakeContext(new CommandIdempotencyStore.ReservationResult(
+                CommandIdempotencyStore.ReservationStatus.EXISTING_MATCH, Optional.of(outcome)));
+        RecordingRunner runner = new RecordingRunner(context);
+        IdempotentCommandExecutor executor = new IdempotentCommandExecutor(runner, new FakeCodec());
+        AtomicInteger authorizations = new AtomicInteger();
+        AtomicInteger actions = new AtomicInteger();
+
+        String result = executor.executeAuthorized(TENANT, KEY, OPERATION, FINGERPRINT, NOW,
+                String.class,
+                tx -> {
+                    assertSame(context, tx);
+                    authorizations.incrementAndGet();
+                    return Uni.createFrom().voidItem();
+                },
+                tx -> {
+                    actions.incrementAndGet();
+                    return Uni.createFrom().item("unexpected");
+                }).await().indefinitely();
+
+        assertEquals("decoded:json:previous-result", result);
+        assertEquals(1, authorizations.get());
+        assertEquals(0, actions.get());
+        assertEquals(1, context.reserveCalls);
+        assertEquals(0, context.completeCalls);
+    }
+
+    @Test
+    void authorizationFailureStopsBeforeReservingOrReplayingKey() {
+        var outcome = new CommandIdempotencyStore.StoredOutcome(
+                OPERATION, FINGERPRINT, "COMPLETED", "json:secret-result");
+        FakeContext context = new FakeContext(new CommandIdempotencyStore.ReservationResult(
+                CommandIdempotencyStore.ReservationStatus.EXISTING_MATCH, Optional.of(outcome)));
+        IdempotentCommandExecutor executor = new IdempotentCommandExecutor(
+                new RecordingRunner(context), new FakeCodec());
+        IllegalStateException denied = new IllegalStateException("forbidden");
+        AtomicInteger actions = new AtomicInteger();
+
+        IllegalStateException actual = assertThrows(IllegalStateException.class,
+                () -> executor.executeAuthorized(TENANT, KEY, OPERATION, FINGERPRINT, NOW,
+                        String.class,
+                        tx -> Uni.createFrom().failure(denied),
+                        tx -> {
+                            actions.incrementAndGet();
+                            return Uni.createFrom().item("unexpected");
+                        }).await().indefinitely());
+
+        assertSame(denied, actual);
+        assertEquals(0, context.reserveCalls);
+        assertEquals(0, actions.get());
+        assertEquals(0, context.completeCalls);
+    }
+
+    @Test
     void invalidTrustedInputsAreRejectedBeforeOpeningTransaction() {
         RecordingRunner runner = new RecordingRunner(new FakeContext(reserved()));
         IdempotentCommandExecutor executor = new IdempotentCommandExecutor(runner, new FakeCodec());
