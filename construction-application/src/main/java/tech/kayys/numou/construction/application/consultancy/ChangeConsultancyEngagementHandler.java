@@ -61,18 +61,17 @@ public final class ChangeConsultancyEngagementHandler {
         }
         ConsultancyEngagement engagement = found.get();
         switch (command.action()) {
-                        case PROPOSE -> engagement.submitProposal();
-                        case REVISE_PROPOSAL -> engagement.reviseProposal(command.title(), command.scopeStatement());
-                        case ACTIVATE -> engagement.activate();
-                        case COMPLETE -> engagement.complete();
-                        case CANCEL -> engagement.cancel(command.reason());
-                    }
-                    return tx.consultancy().updateEngagement(command.context().tenantId(), engagement)
-                            .flatMap(saved -> tx.appendOutboxEvent(event(command, saved))
-                                    .map(nothing -> new ConsultancyEngagementReceipt(
-                                            saved.id().value(), saved.engagementNumber(),
-                                            saved.status(), saved.scopeRevision())));
-                });
+            case PROPOSE -> engagement.submitProposal();
+            case REVISE_PROPOSAL -> engagement.reviseProposal(command.title(), command.scopeStatement());
+            case ACTIVATE -> engagement.activate();
+            case COMPLETE -> engagement.complete();
+            case CANCEL -> engagement.cancel(command.reason());
+        }
+        return tx.consultancy().updateEngagement(command.context().tenantId(), engagement)
+                .flatMap(saved -> tx.appendOutboxEvent(event(command, saved))
+                        .map(nothing -> new ConsultancyEngagementReceipt(
+                                saved.id().value(), saved.engagementNumber(),
+                                saved.status(), saved.scopeRevision())));
     }
 
     private Uni<Void> authorize(
