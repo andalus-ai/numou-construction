@@ -97,11 +97,13 @@ This is the intended ownership model. The current Maven graph must be checked ag
 ### M1.3 — Lifecycle concurrency and immutable history
 
 - [x] Define the persistence invariants and PostgreSQL acceptance matrix in [CONSULTANCY-CONCURRENCY-AND-HISTORY.md](CONSULTANCY-CONCURRENCY-AND-HISTORY.md).
-- [ ] Audit the actual engagement/deliverable schema, conditional updates, history writes, and outbox transaction boundaries against that contract.
-- [ ] Reuse or add tenant-scoped compare-and-set/revision guards where the audit proves they are missing.
-- [ ] Ensure accepted deliverable content and evidence references are immutable; subsequent changes create a new revision.
-- [ ] Add deterministic PostgreSQL concurrency tests for competing accept/reject and stale revision updates.
-- [ ] Add PostgreSQL rollback and replay tests proving aggregate, history, idempotency, and outbox atomicity.
+- [x] Audit the engagement/deliverable schema, conditional updates, history writes, and outbox transaction boundaries; record findings in the M1.3 contract.
+- [x] Preserve existing tenant-scoped conditional lifecycle updates and stale-write conflicts; no duplicate revision/CAS mechanism was introduced.
+- [x] Add a PostgreSQL migration that blocks UPDATE/DELETE once a deliverable is ACCEPTED.
+- [x] Add PostgreSQL test source for accepted-row mutation rejection and two-transaction accept/reject contention.
+- [ ] Execute the new PostgreSQL tests and verify exactly one review transition/history row wins.
+- [ ] Freeze evidence links against the accepted revision using public Document contracts; the existing separate Document-link saga is not yet revision-bound or part of the Construction transaction.
+- [ ] Add PostgreSQL rollback and replay tests proving aggregate, history, idempotency, and outbox atomicity end-to-end.
 
 **Exit:** the persistence audit is complete, required guards are implemented, and all race/immutability/rollback scenarios pass against PostgreSQL. The current contract document is a design/acceptance artifact only; it is not implementation or test evidence.
 
