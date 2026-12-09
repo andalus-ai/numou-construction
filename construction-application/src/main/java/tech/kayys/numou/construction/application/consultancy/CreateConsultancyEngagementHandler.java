@@ -59,19 +59,19 @@ public final class CreateConsultancyEngagementHandler {
 
     private TransactionalOutboxEvent event(
             CreateConsultancyEngagementCommand command, ConsultancyEngagement engagement) {
-        String payload = "{\\"engagementId\\":\\"" + engagement.id().value()
-                + "\\",\\"projectId\\":\\"" + engagement.projectId()
-                + "\\",\\"action\\":\\"CREATED\\",\\"status\\":\\""
-                + engagement.status().name() + "\\",\\"scopeRevision\\":"
-                + engagement.scopeRevision() + ",\\"actorId\\":\\""
-                + command.context().actorId() + "\\"}";
+        String payload = "{\"engagementId\":\"" + engagement.id().value()
+                + "\",\"projectId\":\"" + engagement.projectId()
+                + "\",\"action\":\"CREATED\",\"status\":\""
+                + engagement.status().name() + "\",\"scopeRevision\":"
+                + engagement.scopeRevision() + ",\"actorId\":\""
+                + command.context().actorId() + "\"}";
         return new TransactionalOutboxEvent(
                 UUID.randomUUID(), command.context().tenantId(), "ConsultancyEngagement",
                 engagement.id().value(), "ConsultancyEngagement.Created", payload, clock.instant());
     }
 
     private static String fingerprint(CreateConsultancyEngagementCommand command) {
-        String canonical = String.join("\\n",
+        String canonical = String.join("\n",
                 command.projectId().toString(),
                 command.clientOrganizationId().toString(),
                 command.consultantOrganizationId().toString(),
