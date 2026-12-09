@@ -128,6 +128,33 @@ class IdempotentCommandExecutorTest {
     }
 
     @Test
+    void authorizedNewCommandRunsAuthorizationBeforeMutation() {
+        FakeContext context = new FakeContext(reserved());
+        IdempotentCommandExecutor executor = new IdempotentCommandExecutor(
+                new RecordingRunner(context), new FakeCodec());
+        AtomicInteger sequence = new AtomicInteger();
+        AtomicInteger authorizationOrder = new AtomicInteger();
+        AtomicInteger actionOrder = new AtomicInteger();
+
+        String result = executor.executeAuthorized(TENANT, KEY, OPERATION, FINGERPRINT, NOW,
+                String.class,
+                tx -> {
+                    authorizationOrder.set(sequence.incrementAndGet());
+                    return Uni.createFrom().voidItem();
+                },
+                tx -> {
+                    actionOrder.set(sequence.incrementAndGet());
+                    return Uni.createFrom().item("created");
+                }).await().indefinitely();
+
+        assertEquals("created", result);
+        assertEquals(1, authorizationOrder.get());
+        assertEquals(2, actionOrder.get());
+        assertTrue(authorizationOrder.get() < actionOrder.get());
+        assertEquals(1, context.completeCalls);
+    }
+
+    @Test
     void authorizedReplayRunsAuthorizationButDoesNotRunAction() {
         var outcome = new CommandIdempotencyStore.StoredOutcome(
                 OPERATION, FINGERPRINT, "COMPLETED", "json:previous-result");
