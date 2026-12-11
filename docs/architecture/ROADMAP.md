@@ -1,7 +1,7 @@
 # Numou Construction — Architecture Audit and Roadmap
 
 **Status:** M0 repository baseline and dependency recovery in progress  
-**Last reviewed:** 2026-12-09  
+**Last reviewed:** 2026-12-11  
 **Source:** [andalus-ai/numou-construction](https://github.com/andalus-ai/numou-construction), with ownership alignment against [Numou Core](https://github.com/andalus-ai/numu).
 
 ## 1. Product and architecture decision
@@ -71,7 +71,7 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [x] Add repository onboarding and contributor/agent guardrails.
 - [x] Adopt the canonical shared parent coordinate and remove workspace-relative parent coupling.
 - [x] Give the Construction BOM a unique identity and include it in the reactor.
-- [x] Inventory direct cross-capability dependencies and source availability.
+- [x] Inventory direct cross-repository dependencies and source availability.
 - [x] Add Maven model CI.
 - [ ] Verify published shared parent/BOM and all direct capability artifacts in a clean external consumer.
 - [ ] Resolve Project, Quantity and Scope source/publication blockers.
@@ -81,13 +81,19 @@ This is the intended ownership model. The current Maven graph must be checked ag
 
 ### M1 — Consultancy lifecycle hardening
 
-- [ ] Complete tenant-scoped authorization for engagement and deliverable commands.
-- [ ] Verify create, scope revision, submit, review, reject, resubmit, accept, and close transitions.
-- [ ] Ensure immutable deliverable revisions and evidence links.
-- [ ] Verify transactional persistence, idempotency, and durable event publication.
-- [ ] Add concurrency and replay tests for competing reviewers and duplicate commands.
+- [x] Implement authorized consultancy command execution and re-authorize completed idempotent replays (M1.2).
+- [x] Enforce accepted deliverable immutability and add a competing-review PostgreSQL test source (M1.3).
+- [x] Add aggregate/history/outbox rollback integration test source (M1.4).
+- [x] Define a Construction-owned exact Document-version lookup SPI and immutable evidence snapshot value contract (M1.5 contract foundation).
+- [ ] Implement the Document adapter against the public tenant-scoped Document application contract after the artifact/publication chain is resolvable.
+- [ ] Persist evidence references against immutable deliverable revisions; include the exact evidence snapshot in immutable history.
+- [ ] Prove accepted evidence cannot be replaced, removed, or silently advanced to a newer Document version.
+- [ ] Execute PostgreSQL race, rollback, replay, tenant-isolation, and evidence-immutability tests.
+- [ ] Complete lifecycle authorization and integration coverage for all engagement/deliverable commands.
 
-**Exit:** complete lifecycle tests against in-memory and PostgreSQL adapters, including authorization and replay.
+**M1.5 contract:** see [CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md](CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md). The SPI and value-object validation test do not represent an end-to-end Document integration or persisted evidence immutability.
+
+**Exit:** complete lifecycle tests against in-memory and PostgreSQL adapters, including authorization, replay, immutable deliverable revisions, and exact-version evidence links.
 
 ### M2 — Indonesian compliance profiles
 
