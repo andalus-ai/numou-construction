@@ -1,5 +1,6 @@
 package tech.kayys.numou.construction.spi.consultancy;
 
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -21,7 +22,7 @@ public record ConsultancyDocumentEvidenceSnapshot(
         if (versionNumber < 1) {
             throw new IllegalArgumentException("versionNumber must be positive");
         }
-        sha256Hash = requireText(sha256Hash, "sha256Hash").toLowerCase();
+        sha256Hash = requireText(sha256Hash, "sha256Hash").toLowerCase(Locale.ROOT);
         if (!sha256Hash.matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("sha256Hash must be a 64-character SHA-256 hex digest");
         }
