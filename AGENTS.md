@@ -18,6 +18,7 @@ These rules apply to human contributors and AI coding agents.
 - Keep construction WBS, BOQ, progress, measurement evidence, and commercial certification distinct where their invariants differ. Do not generalize a construction-specific aggregate into a universal project/scope model.
 - Keep quantity and price semantics separate. Enforce unit compatibility and explicit conversion/rounding policies.
 - Preserve approved revisions and immutable evidence history. Never overwrite an approved BOQ baseline or accepted deliverable in place.
+- Every consultancy evidence relationship must pin both the immutable Document version and the exact Construction deliverable revision. Never infer a revision from the mutable current row during asynchronous retries; re-authorize the requested revision before the Document link write.
 - Conventional construction must work without Indonesian-specific or Sharia-specific configuration. Jurisdictional and contractual profiles must be explicit, optional, versioned, and independently tested.
 - Model Istisna' as an optional contract/governance profile with explicit acceptance, delivery, variation, and payment conditions. Do not apply Sharia rules to ordinary construction contracts.
 - Do not treat a tenant ID or resource ID supplied by a caller as authorization. Derive trusted tenant and actor context at the application boundary and enforce tenant isolation in persistence.
