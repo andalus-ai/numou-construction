@@ -5,15 +5,15 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Durable saga state for attaching a version-pinned document to a consultancy
- * deliverable. The operation is persisted by Construction before the Document
- * capability is called; it does not imply a cross-capability transaction.
+ * Durable saga state for attaching one immutable document version to one exact
+ * consultancy deliverable revision.
  */
 public record ConsultancyEvidenceOperation(
         UUID operationId,
         String tenantId,
         String idempotencyKey,
         UUID deliverableId,
+        int deliverableRevision,
         UUID documentId,
         UUID documentVersionId,
         String relationship,
@@ -30,15 +30,16 @@ public record ConsultancyEvidenceOperation(
         tenantId = requireText(tenantId, "Tenant id");
         idempotencyKey = requireText(idempotencyKey, "Idempotency key");
         Objects.requireNonNull(deliverableId, "Deliverable id is required");
+        if (deliverableRevision < 1) {
+            throw new IllegalArgumentException("Deliverable revision must be positive");
+        }
         Objects.requireNonNull(documentId, "Document id is required");
         Objects.requireNonNull(documentVersionId, "Document version id is required");
         relationship = requireText(relationship, "Relationship");
         Objects.requireNonNull(requestedBy, "Requesting actor is required");
         Objects.requireNonNull(requestingOrganizationId, "Requesting organization is required");
         Objects.requireNonNull(status, "Status is required");
-        if (attempts < 0) {
-            throw new IllegalArgumentException("Attempts cannot be negative");
-        }
+        if (attempts < 0) throw new IllegalArgumentException("Attempts cannot be negative");
         Objects.requireNonNull(createdAt, "Creation time is required");
         Objects.requireNonNull(updatedAt, "Update time is required");
         if (updatedAt.isBefore(createdAt)) {
@@ -50,19 +51,14 @@ public record ConsultancyEvidenceOperation(
     }
 
     public static ConsultancyEvidenceOperation pending(
-            UUID operationId,
-            String tenantId,
-            String idempotencyKey,
-            UUID deliverableId,
-            UUID documentId,
-            UUID documentVersionId,
-            String relationship,
-            UUID requestedBy,
-            UUID requestingOrganizationId,
-            Instant now) {
+            UUID operationId, String tenantId, String idempotencyKey,
+            UUID deliverableId, int deliverableRevision,
+            UUID documentId, UUID documentVersionId, String relationship,
+            UUID requestedBy, UUID requestingOrganizationId, Instant now) {
         return new ConsultancyEvidenceOperation(operationId, tenantId, idempotencyKey,
-                deliverableId, documentId, documentVersionId, relationship, requestedBy,
-                requestingOrganizationId, Status.PENDING, 0, null, now, now);
+                deliverableId, deliverableRevision, documentId, documentVersionId,
+                relationship, requestedBy, requestingOrganizationId,
+                Status.PENDING, 0, null, now, now);
     }
 
     public ConsultancyEvidenceOperation linked(Instant now) {
@@ -72,14 +68,12 @@ public record ConsultancyEvidenceOperation(
 
     public ConsultancyEvidenceOperation retryableFailure(String reason, Instant now) {
         requireTransition(Status.RETRYABLE_FAILURE);
-        return copy(Status.RETRYABLE_FAILURE, attempts + 1,
-                requireText(reason, "Failure reason"), now);
+        return copy(Status.RETRYABLE_FAILURE, attempts + 1, requireText(reason, "Failure reason"), now);
     }
 
     public ConsultancyEvidenceOperation terminalFailure(String reason, Instant now) {
         requireTransition(Status.TERMINAL_FAILURE);
-        return copy(Status.TERMINAL_FAILURE, attempts + 1,
-                requireText(reason, "Failure reason"), now);
+        return copy(Status.TERMINAL_FAILURE, attempts + 1, requireText(reason, "Failure reason"), now);
     }
 
     public ConsultancyEvidenceOperation retry(Instant now) {
@@ -95,28 +89,19 @@ public record ConsultancyEvidenceOperation(
         }
     }
 
-    private ConsultancyEvidenceOperation copy(Status next, int nextAttempts,
-            String failure, Instant now) {
+    private ConsultancyEvidenceOperation copy(Status next, int nextAttempts, String failure, Instant now) {
         Objects.requireNonNull(now, "Update time is required");
-        if (now.isBefore(updatedAt)) {
-            throw new IllegalArgumentException("Update time cannot move backwards");
-        }
+        if (now.isBefore(updatedAt)) throw new IllegalArgumentException("Update time cannot move backwards");
         return new ConsultancyEvidenceOperation(operationId, tenantId, idempotencyKey,
-                deliverableId, documentId, documentVersionId, relationship, requestedBy, requestingOrganizationId,
+                deliverableId, deliverableRevision, documentId, documentVersionId,
+                relationship, requestedBy, requestingOrganizationId,
                 next, nextAttempts, failure, createdAt, now);
     }
 
     private static String requireText(String value, String label) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(label + " is required");
-        }
+        if (value == null || value.isBlank()) throw new IllegalArgumentException(label + " is required");
         return value.trim();
     }
 
-    public enum Status {
-        PENDING,
-        LINKED,
-        RETRYABLE_FAILURE,
-        TERMINAL_FAILURE
-    }
+    public enum Status { PENDING, LINKED, RETRYABLE_FAILURE, TERMINAL_FAILURE }
 }
