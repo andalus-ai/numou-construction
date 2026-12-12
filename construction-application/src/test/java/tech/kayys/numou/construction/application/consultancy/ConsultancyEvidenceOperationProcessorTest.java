@@ -39,6 +39,23 @@ class ConsultancyEvidenceOperationProcessorTest {
     }
 
     @Test
+    void mismatchedDocumentAggregateRevisionIsNotMarkedLinked() {
+        var operation = operation();
+        var claim = claim(operation);
+        var store = new FakeOperationStore();
+        var authorization = new FakeAuthorization();
+        var links = new FakeLinks(operation);
+        links.returnedRevisionAdjustment = 1;
+        var processor = new ConsultancyEvidenceOperationProcessor(store, authorization, links);
+
+        Boolean completed = processor.process(claim, 5).await().indefinitely();
+
+        assertThat(completed).isTrue();
+        assertThat(store.linked).isFalse();
+        assertThat(store.retryable).isTrue();
+    }
+
+    @Test
     void deniedAuthorizationBecomesTerminalAndNeverCallsDocument() {
         var operation = operation();
         var claim = claim(operation);
