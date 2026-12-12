@@ -1,7 +1,7 @@
 # Numou Construction — Architecture Audit and Roadmap
 
 **Status:** M0 repository baseline and dependency recovery in progress  
-**Last reviewed:** 2026-12-11  
+**Last reviewed:** 2026-12-12  
 **Source:** [andalus-ai/numou-construction](https://github.com/andalus-ai/numou-construction), with ownership alignment against [Numou Core](https://github.com/andalus-ai/numu).
 
 ## 1. Product and architecture decision
@@ -85,13 +85,16 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [x] Enforce accepted deliverable immutability and add a competing-review PostgreSQL test source (M1.3).
 - [x] Add aggregate/history/outbox rollback integration test source (M1.4).
 - [x] Define a Construction-owned exact Document-version lookup SPI and immutable evidence snapshot value contract (M1.5 contract foundation).
-- [ ] Implement the Document adapter against the public tenant-scoped Document application contract after the artifact/publication chain is resolvable.
-- [ ] Persist evidence references against immutable deliverable revisions; include the exact evidence snapshot in immutable history.
+- [x] Use Document's public DocumentLinkRepository to create append-only links pinned to immutable document versions.
+- [x] Carry the exact deliverable revision through the evidence saga and DocumentLink.aggregateRevision; include a guarded forward migration that refuses ambiguous historical backfills.
+- [x] Re-authorize evidence attachment with the target deliverable revision in the application authorization contract.
+- [ ] Include exact evidence link snapshots in immutable deliverable history at submission and acceptance.
+- [ ] Verify the host authorization adapter rejects stale revisions and non-attachable lifecycle states.
 - [ ] Prove accepted evidence cannot be replaced, removed, or silently advanced to a newer Document version.
-- [ ] Execute PostgreSQL race, rollback, replay, tenant-isolation, and evidence-immutability tests.
+- [ ] Execute PostgreSQL revision-pinning, migration, rollback, replay, tenant-isolation, and evidence-immutability tests.
 - [ ] Complete lifecycle authorization and integration coverage for all engagement/deliverable commands.
 
-**M1.5 contract:** see [CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md](CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md). The SPI and value-object validation test do not represent an end-to-end Document integration or persisted evidence immutability.
+**M1.5 status:** see [CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md](CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md). Revision-pinned Document links and durable saga revision identity are implemented; immutable evidence snapshots in Construction history and PostgreSQL verification remain open.
 
 **Exit:** complete lifecycle tests against in-memory and PostgreSQL adapters, including authorization, replay, immutable deliverable revisions, and exact-version evidence links.
 
