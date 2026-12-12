@@ -1,5 +1,5 @@
 -- Pin each durable evidence saga operation to the exact deliverable revision
--- that existed when the request was accepted. Never infer from the mutable
+-- that was recorded before the request was created. Never infer from the mutable
 -- current deliverable row: a later revision may have superseded the request.
 ALTER TABLE construction_consultancy_evidence_operation
     ADD COLUMN deliverable_revision INTEGER;
@@ -10,7 +10,7 @@ UPDATE construction_consultancy_evidence_operation operation
          FROM construction_consultancy_deliverable_history history
         WHERE history.tenant_id = operation.tenant_id
           AND history.deliverable_id = operation.deliverable_id
-          AND history.occurred_at <= operation.created_at
+          AND history.occurred_at < operation.created_at
         ORDER BY history.occurred_at DESC, history.sequence_no DESC
         LIMIT 1
    );
