@@ -14,7 +14,7 @@ class ConsultancyEvidenceOperationTest {
     private ConsultancyEvidenceOperation pending() {
         return ConsultancyEvidenceOperation.pending(
                 UUID.randomUUID(), " tenant-a ", "request-123",
-                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), 3, UUID.randomUUID(), UUID.randomUUID(),
                 "supporting-document", UUID.randomUUID(), UUID.randomUUID(), NOW);
     }
 
@@ -26,6 +26,7 @@ class ConsultancyEvidenceOperationTest {
         assertThat(operation.status()).isEqualTo(ConsultancyEvidenceOperation.Status.PENDING);
         assertThat(operation.attempts()).isZero();
         assertThat(operation.documentVersionId()).isNotNull();
+        assertThat(operation.deliverableRevision()).isEqualTo(3);
     }
 
     @Test
@@ -54,7 +55,7 @@ class ConsultancyEvidenceOperationTest {
     @Test
     void rejectsBlankIdempotencyKeyAndBackwardsTime() {
         assertThatThrownBy(() -> ConsultancyEvidenceOperation.pending(
-                UUID.randomUUID(), "tenant-a", " ", UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), "tenant-a", " ", UUID.randomUUID(), 1, UUID.randomUUID(),
                 UUID.randomUUID(), "evidence", UUID.randomUUID(), UUID.randomUUID(), NOW))
                 .isInstanceOf(IllegalArgumentException.class);
 
