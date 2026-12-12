@@ -128,7 +128,7 @@ class ConsultancyEvidenceOperationsAdminServiceTest {
             assertThat(request.reason()).isEqualTo("Corrected source permissions");
             assertThat(request.idempotencyKey()).isEqualTo("recover-001");
             return Uni.createFrom().item(ConsultancyEvidenceOperation.pending(
-                    request.operationId(), request.tenantId(), "original-request", UUID.randomUUID(),
+                    request.operationId(), request.tenantId(), "original-request", UUID.randomUUID(), 1,
                     UUID.randomUUID(), UUID.randomUUID(), "supporting-evidence", request.actorId(),
                     UUID.randomUUID(), request.occurredAt()));
         }
