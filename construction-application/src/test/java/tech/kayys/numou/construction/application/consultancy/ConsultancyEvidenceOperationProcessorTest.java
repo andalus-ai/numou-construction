@@ -58,7 +58,7 @@ class ConsultancyEvidenceOperationProcessorTest {
     private static ConsultancyEvidenceOperation operation() {
         return ConsultancyEvidenceOperation.pending(
                 UUID.randomUUID(), "tenant-a", "key-1", UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), "supporting-document",
+                4, UUID.randomUUID(), UUID.randomUUID(), "supporting-document",
                 UUID.randomUUID(), UUID.randomUUID(), NOW);
     }
 
@@ -97,7 +97,7 @@ class ConsultancyEvidenceOperationProcessorTest {
 
         @Override
         public Uni<ConsultancyEvidenceLink> attach(String tenantId, UUID deliverableId, UUID documentId,
-                int deliverableRevision, int deliverableRevision, UUID documentVersionId, String relationship, UUID actorId) {
+                int deliverableRevision, UUID documentVersionId, String relationship, UUID actorId) {
             attached = true;
             attachedRevision = deliverableRevision;
             return Uni.createFrom().item(new ConsultancyEvidenceLink(
