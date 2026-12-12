@@ -34,7 +34,8 @@ public class ConsultancyEvidenceOperationProcessor {
         ConsultancyEvidenceOperation operation = claim.operation();
         var deliverableAccess = new ConsultancyEvidenceAuthorization.DeliverableAccess(
                 operation.tenantId(), operation.requestedBy(), operation.requestingOrganizationId(),
-                operation.deliverableId(), ConsultancyEvidenceAuthorization.Action.ATTACH_EVIDENCE);
+                operation.deliverableId(), operation.deliverableRevision(),
+                ConsultancyEvidenceAuthorization.Action.ATTACH_EVIDENCE);
         var documentAccess = new ConsultancyEvidenceAuthorization.DocumentAccess(
                 operation.tenantId(), operation.requestedBy(), operation.requestingOrganizationId(),
                 operation.documentId(), operation.documentVersionId(),
