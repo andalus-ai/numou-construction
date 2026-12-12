@@ -32,6 +32,7 @@ class ConsultancyEvidenceOperationProcessorTest {
         assertThat(authorization.deliverableChecked).isTrue();
         assertThat(authorization.documentChecked).isTrue();
         assertThat(links.attached).isTrue();
+        assertThat(links.attachedRevision).isEqualTo(4);
         assertThat(store.linked).isTrue();
         assertThat(store.retryable).isFalse();
     }
@@ -90,15 +91,17 @@ class ConsultancyEvidenceOperationProcessorTest {
     private static final class FakeLinks implements ConsultancyEvidenceLinkStore {
         private final ConsultancyEvidenceOperation operation;
         boolean attached;
+        int attachedRevision;
 
         private FakeLinks(ConsultancyEvidenceOperation operation) { this.operation = operation; }
 
         @Override
         public Uni<ConsultancyEvidenceLink> attach(String tenantId, UUID deliverableId, UUID documentId,
-                UUID documentVersionId, String relationship, UUID actorId) {
+                int deliverableRevision, UUID documentVersionId, String relationship, UUID actorId) {
             attached = true;
+            attachedRevision = deliverableRevision;
             return Uni.createFrom().item(new ConsultancyEvidenceLink(
-                    UUID.randomUUID(), deliverableId, documentId, documentVersionId,
+                    UUID.randomUUID(), deliverableId, operation.deliverableRevision(), documentId, documentVersionId,
                     relationship, actorId, NOW));
         }
 
