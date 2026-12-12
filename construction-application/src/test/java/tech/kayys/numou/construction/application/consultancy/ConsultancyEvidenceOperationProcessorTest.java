@@ -97,11 +97,11 @@ class ConsultancyEvidenceOperationProcessorTest {
 
         @Override
         public Uni<ConsultancyEvidenceLink> attach(String tenantId, UUID deliverableId, UUID documentId,
-                int deliverableRevision, UUID documentVersionId, String relationship, UUID actorId) {
+                int deliverableRevision, int deliverableRevision, UUID documentVersionId, String relationship, UUID actorId) {
             attached = true;
             attachedRevision = deliverableRevision;
             return Uni.createFrom().item(new ConsultancyEvidenceLink(
-                    UUID.randomUUID(), deliverableId, operation.deliverableRevision(), documentId, documentVersionId,
+                    UUID.randomUUID(), deliverableId, deliverableRevision, documentId, documentVersionId,
                     relationship, actorId, NOW));
         }
 
