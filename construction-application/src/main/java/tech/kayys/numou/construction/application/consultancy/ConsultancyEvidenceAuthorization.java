@@ -17,12 +17,13 @@ public interface ConsultancyEvidenceAuthorization {
     Uni<Void> requireDocumentAccess(DocumentAccess request);
 
     record DeliverableAccess(
-            String tenantId, UUID actorId, UUID organizationId, UUID deliverableId, Action action) {
+            String tenantId, UUID actorId, UUID organizationId, UUID deliverableId, int deliverableRevision, Action action) {
         public DeliverableAccess {
             tenantId = requireTenant(tenantId);
             Objects.requireNonNull(actorId, "Actor id is required");
             Objects.requireNonNull(organizationId, "Organization id is required");
             Objects.requireNonNull(deliverableId, "Deliverable id is required");
+            if (deliverableRevision < 1) throw new IllegalArgumentException("Deliverable revision must be positive");
             Objects.requireNonNull(action, "Action is required");
         }
     }
