@@ -72,7 +72,8 @@ public class DocumentConsultancyEvidenceLinkStore implements ConsultancyEvidence
         return documentLinks.findByAggregate(tenantId.trim(), AGGREGATE_TYPE, deliverableId.toString())
                 .map(rows -> rows.stream()
                         .filter(link -> link.documentVersionId() != null
-                                && link.aggregateRevision() != null && link.linkedBy() != null)
+                                && link.aggregateRevision() != null && link.aggregateRevision() >= 1
+                                && link.aggregateRevision() <= Integer.MAX_VALUE && link.linkedBy() != null)
                         .map(link -> new ConsultancyEvidenceLink(
                                 UUID.fromString(link.id().value()), deliverableId, link.aggregateRevision().intValue(),
                                 UUID.fromString(link.documentId().value()),
