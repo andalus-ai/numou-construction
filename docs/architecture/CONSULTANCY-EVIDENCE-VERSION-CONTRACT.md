@@ -19,7 +19,7 @@ Document's DocumentLink contract supports both documentVersionId and aggregateRe
 4. DocumentConsultancyEvidenceLinkStore creates a Document-owned link with both the exact document version and aggregate revision.
 5. The returned Document link is checked against the requested deliverable ID, deliverable revision, document ID, document version, relationship, and actor before the saga is marked linked.
 6. Link reads omit legacy relationships that have no aggregate revision; callers cannot accidentally present an unpinned historical link as revision-specific evidence.
-7. A forward-only Construction migration adds the revision to durable saga operations. It backfills from the latest immutable deliverable-history entry at or before the operation creation time. It aborts if any operation cannot be reconciled; it never guesses from the mutable current deliverable row.
+7. A forward-only Construction migration adds the revision to durable saga operations. It backfills from the latest immutable deliverable-history entry strictly before the operation creation time. It aborts if any operation cannot be reconciled (including timestamp ties); it never guesses from the mutable current deliverable row.
 
 The migration must be rehearsed against a copy of production data. Existing operations with no matching history need manual reconciliation before it can proceed.
 
