@@ -13,10 +13,7 @@ import tech.kayys.numou.document.application.port.DocumentLinkRepository;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Construction SPI bridge to Document's application-owned link repository.
- * No Document tables, entities, or file storage are accessed from Construction.
- */
+/** Construction SPI bridge to Document's application-owned link repository. */
 @ApplicationScoped
 public class DocumentConsultancyEvidenceLinkStore implements ConsultancyEvidenceLinkStore {
     private static final String AGGREGATE_TYPE = "ConsultancyDeliverable";
@@ -26,18 +23,20 @@ public class DocumentConsultancyEvidenceLinkStore implements ConsultancyEvidence
 
     @Override
     public Uni<ConsultancyEvidenceLink> attach(
-            String tenantId, UUID deliverableId, UUID documentId, UUID documentVersionId,
-            String relationship, UUID actorId) {
+            String tenantId, UUID deliverableId, int deliverableRevision,
+            UUID documentId, UUID documentVersionId, String relationship, UUID actorId) {
         if (tenantId == null || tenantId.isBlank()) {
             return Uni.createFrom().failure(new IllegalArgumentException("tenantId is required"));
         }
-        if (deliverableId == null || documentId == null || documentVersionId == null || actorId == null) {
-            return Uni.createFrom().failure(new IllegalArgumentException("Evidence identifiers and actor are required"));
+        if (deliverableId == null || deliverableRevision < 1
+                || documentId == null || documentVersionId == null || actorId == null) {
+            return Uni.createFrom().failure(new IllegalArgumentException("Evidence identifiers and positive deliverable revision are required"));
         }
         DocumentLink requested = DocumentLink.create(
                 DocumentId.of(documentId.toString()),
                 DocumentVersionId.of(documentVersionId.toString()),
-                AGGREGATE_TYPE, deliverableId.toString(), relationship, actorId);
+                AGGREGATE_TYPE, deliverableId.toString(), (long) deliverableRevision,
+                relationship, actorId);
         return documentLinks.save(tenantId.trim(), requested)
                 .chain(() -> documentLinks.findByAggregate(
                         tenantId.trim(), AGGREGATE_TYPE, deliverableId.toString()))
@@ -45,6 +44,8 @@ public class DocumentConsultancyEvidenceLinkStore implements ConsultancyEvidence
                         .filter(link -> link.documentId().value().equals(documentId.toString())
                                 && link.documentVersionId() != null
                                 && link.documentVersionId().value().equals(documentVersionId.toString())
+                                && link.aggregateRevision() != null
+                                && link.aggregateRevision() == deliverableRevision
                                 && link.relationship().equals(relationship))
                         .findFirst()
                         .map(link -> {
@@ -54,13 +55,13 @@ public class DocumentConsultancyEvidenceLinkStore implements ConsultancyEvidence
                                         "An existing evidence relationship has no recorded actor attribution");
                             }
                             return new ConsultancyEvidenceLink(
-                                    UUID.fromString(link.id().value()), deliverableId,
+                                    UUID.fromString(link.id().value()), deliverableId, deliverableRevision,
                                     UUID.fromString(link.documentId().value()),
                                     UUID.fromString(link.documentVersionId().value()),
                                     link.relationship(), link.linkedBy(), link.linkedAt());
                         })
                         .orElseThrow(() -> new IllegalStateException(
-                                "Document repository did not return the persisted evidence relationship")));
+                                "Document repository did not return the persisted revision-pinned evidence relationship")));
     }
 
     @Override
@@ -70,9 +71,10 @@ public class DocumentConsultancyEvidenceLinkStore implements ConsultancyEvidence
         }
         return documentLinks.findByAggregate(tenantId.trim(), AGGREGATE_TYPE, deliverableId.toString())
                 .map(rows -> rows.stream()
-                        .filter(link -> link.documentVersionId() != null && link.linkedBy() != null)
+                        .filter(link -> link.documentVersionId() != null
+                                && link.aggregateRevision() != null && link.linkedBy() != null)
                         .map(link -> new ConsultancyEvidenceLink(
-                                UUID.fromString(link.id().value()), deliverableId,
+                                UUID.fromString(link.id().value()), deliverableId, link.aggregateRevision().intValue(),
                                 UUID.fromString(link.documentId().value()),
                                 UUID.fromString(link.documentVersionId().value()),
                                 link.relationship(), link.linkedBy(), link.linkedAt()))
