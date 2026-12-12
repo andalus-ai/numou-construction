@@ -10,13 +10,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 
-/**
- * Executes one claimed evidence saga operation.
- *
- * <p>The operation is marked LINKED only after Document's idempotent link
- * operation returns a persisted version-pinned relationship. Authorization is
- * re-evaluated immediately before the cross-capability write.</p>
- */
 @ApplicationScoped
 public class ConsultancyEvidenceOperationProcessor {
     private static final Duration BASE_RETRY_DELAY = Duration.ofSeconds(15);
@@ -34,11 +27,6 @@ public class ConsultancyEvidenceOperationProcessor {
         this.evidenceLinks = Objects.requireNonNull(evidenceLinks);
     }
 
-    /**
-     * Processes a single current claim. A false result means the lease was lost
-     * before a state transition could be committed; the caller must not treat it
-     * as a successful completion.
-     */
     public Uni<Boolean> process(ClaimedConsultancyEvidenceOperation claim, int maxAttempts) {
         Objects.requireNonNull(claim, "claim");
         if (maxAttempts < 1) throw new IllegalArgumentException("maxAttempts must be positive");
@@ -55,23 +43,24 @@ public class ConsultancyEvidenceOperationProcessor {
         return authorization.requireDeliverableAccess(deliverableAccess)
                 .chain(() -> authorization.requireDocumentAccess(documentAccess))
                 .chain(() -> evidenceLinks.attach(
-                        operation.tenantId(), operation.deliverableId(), operation.documentId(),
-                        operation.documentVersionId(), operation.relationship(), operation.requestedBy()))
+                        operation.tenantId(), operation.deliverableId(), operation.deliverableRevision(),
+                        operation.documentId(), operation.documentVersionId(),
+                        operation.relationship(), operation.requestedBy()))
                 .chain(link -> {
                     if (link == null
                             || !operation.deliverableId().equals(link.deliverableId())
+                            || operation.deliverableRevision() != link.deliverableRevision()
                             || !operation.documentId().equals(link.documentId())
                             || !operation.documentVersionId().equals(link.documentVersionId())
                             || !operation.relationship().equals(link.relationship())
                             || !operation.requestedBy().equals(link.linkedBy())) {
                         return Uni.createFrom().failure(new IllegalStateException(
-                                "Document returned an evidence link that does not match the requested operation"));
+                                "Document returned an evidence link that does not match the requested deliverable revision"));
                     }
                     return operations.markLinked(claim, Instant.now());
                 })
                 .onFailure(ConsultancyEvidenceAccessDeniedException.class)
-                .recoverWithUni(failure -> operations.markTerminalFailure(
-                        claim, safeMessage(failure), Instant.now()))
+                .recoverWithUni(failure -> operations.markTerminalFailure(claim, safeMessage(failure), Instant.now()))
                 .onFailure()
                 .recoverWithUni(failure -> {
                     Instant failedAt = Instant.now();
