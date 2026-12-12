@@ -30,6 +30,7 @@ class ConsultancyEvidenceOperationProcessorTest {
 
         assertThat(completed).isTrue();
         assertThat(authorization.deliverableChecked).isTrue();
+        assertThat(authorization.authorizedRevision).isEqualTo(4);
         assertThat(authorization.documentChecked).isTrue();
         assertThat(links.attached).isTrue();
         assertThat(links.attachedRevision).isEqualTo(4);
@@ -75,6 +76,7 @@ class ConsultancyEvidenceOperationProcessorTest {
         @Override
         public Uni<Void> requireDeliverableAccess(DeliverableAccess request) {
             deliverableChecked = true;
+            authorizedRevision = request.deliverableRevision();
             if (denyDeliverable) {
                 return Uni.createFrom().failure(new ConsultancyEvidenceAccessDeniedException("not a deliverable party"));
             }
@@ -92,6 +94,7 @@ class ConsultancyEvidenceOperationProcessorTest {
         private final ConsultancyEvidenceOperation operation;
         boolean attached;
         int attachedRevision;
+        int returnedRevisionAdjustment;
 
         private FakeLinks(ConsultancyEvidenceOperation operation) { this.operation = operation; }
 
@@ -101,7 +104,7 @@ class ConsultancyEvidenceOperationProcessorTest {
             attached = true;
             attachedRevision = deliverableRevision;
             return Uni.createFrom().item(new ConsultancyEvidenceLink(
-                    UUID.randomUUID(), deliverableId, deliverableRevision, documentId, documentVersionId,
+                    UUID.randomUUID(), deliverableId, deliverableRevision + returnedRevisionAdjustment, documentId, documentVersionId,
                     relationship, actorId, NOW));
         }
 
