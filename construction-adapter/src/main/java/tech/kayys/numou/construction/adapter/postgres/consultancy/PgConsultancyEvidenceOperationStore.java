@@ -23,17 +23,17 @@ import java.util.UUID;
 @ApplicationScoped
 public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceOperationStore {
     private static final String COLUMNS = """
-            tenant_id, operation_id, idempotency_key, deliverable_id, document_id,
+            tenant_id, operation_id, idempotency_key, deliverable_id, deliverable_revision, document_id,
             document_version_id, relationship, requested_by, requesting_organization_id, status, attempts,
             last_failure, created_at, updated_at
             """;
 
     private static final String INSERT = """
             INSERT INTO construction_consultancy_evidence_operation
-                (tenant_id, operation_id, idempotency_key, deliverable_id, document_id,
+                (tenant_id, operation_id, idempotency_key, deliverable_id, deliverable_revision, document_id,
                  document_version_id, relationship, requested_by, requesting_organization_id, status, attempts,
                  last_failure, available_at, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING', 0, NULL, $10, $11, $11)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'PENDING', 0, NULL, $11, $12, $12)
             ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
             RETURNING
             """ + COLUMNS;
@@ -70,7 +70,7 @@ public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceO
              WHERE operation.tenant_id = claimable.tenant_id
                AND operation.operation_id = claimable.operation_id
             RETURNING operation.tenant_id, operation.operation_id, operation.idempotency_key,
-                      operation.deliverable_id, operation.document_id, operation.document_version_id,
+                      operation.deliverable_id, operation.deliverable_revision, operation.document_id, operation.document_version_id,
                       operation.relationship, operation.requested_by, operation.requesting_organization_id, operation.status,
                       operation.attempts, operation.last_failure, operation.created_at,
                       operation.updated_at, operation.worker_id, operation.lease_token,
@@ -117,7 +117,7 @@ public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceO
         Objects.requireNonNull(operation, "operation");
         return pool.preparedQuery(INSERT).execute(Tuple.of(
                 operation.tenantId(), operation.operationId(), operation.idempotencyKey(),
-                operation.deliverableId(), operation.documentId(), operation.documentVersionId(),
+                operation.deliverableId(), operation.deliverableRevision(), operation.documentId(), operation.documentVersionId(),
                 operation.relationship(), operation.requestedBy(), operation.requestingOrganizationId(),
                 toOffsetDateTime(operation.createdAt()), toOffsetDateTime(operation.createdAt())))
                 .map(rows -> rows.iterator().hasNext() ? map(rows.iterator().next()) : null)
@@ -239,6 +239,7 @@ public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceO
     private static boolean sameRequest(
             ConsultancyEvidenceOperation existing, ConsultancyEvidenceOperation requested) {
         return existing.deliverableId().equals(requested.deliverableId())
+                && existing.deliverableRevision() == requested.deliverableRevision()
                 && existing.documentId().equals(requested.documentId())
                 && existing.documentVersionId().equals(requested.documentVersionId())
                 && existing.relationship().equals(requested.relationship())
@@ -249,7 +250,8 @@ public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceO
     private static ConsultancyEvidenceOperation map(Row row) {
         return new ConsultancyEvidenceOperation(
                 row.getUUID("operation_id"), row.getString("tenant_id"), row.getString("idempotency_key"),
-                row.getUUID("deliverable_id"), row.getUUID("document_id"), row.getUUID("document_version_id"),
+                row.getUUID("deliverable_id"), row.getInteger("deliverable_revision"),
+                row.getUUID("document_id"), row.getUUID("document_version_id"),
                 row.getString("relationship"), row.getUUID("requested_by"), row.getUUID("requesting_organization_id"),
                 ConsultancyEvidenceOperation.Status.valueOf(row.getString("status")),
                 row.getInteger("attempts"), row.getString("last_failure"),
