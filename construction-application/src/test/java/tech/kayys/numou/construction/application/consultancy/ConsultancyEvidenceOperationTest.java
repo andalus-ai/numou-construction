@@ -30,6 +30,15 @@ class ConsultancyEvidenceOperationTest {
     }
 
     @Test
+    void rejectsNonPositiveDeliverableRevision() {
+        assertThatThrownBy(() -> ConsultancyEvidenceOperation.pending(
+                UUID.randomUUID(), "tenant-a", "request-124", UUID.randomUUID(), 0,
+                UUID.randomUUID(), UUID.randomUUID(), "evidence",
+                UUID.randomUUID(), UUID.randomUUID(), NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void allowsRetryAfterRetryableFailureAndThenCompletion() {
         var failed = pending().retryableFailure("Document service unavailable", NOW.plusSeconds(1));
         var retried = failed.retry(NOW.plusSeconds(2));
