@@ -58,6 +58,23 @@ class PgConsultancyEvidenceFreezeIntegrationTest {
     }
 
     @Test
+    void terminalFailureStillBlocksSubmissionUntilItIsRecoveredAndReconciled() {
+        Fixture fixture = seedDraft();
+        Instant now = Instant.now();
+        operations.createIfAbsent(pending(fixture, now)).await().indefinitely();
+
+        var claims = operations.claimDue(fixture.tenantId(), now.plusSeconds(1),
+                now.plusSeconds(121), 1, "freeze-terminal-worker").await().indefinitely();
+        assertEquals(1, claims.size());
+        assertTrue(operations.markTerminalFailure(claims.getFirst(), "authorization requires review",
+                now.plusSeconds(2)).await().indefinitely());
+
+        assertThrows(DefaultPgConsultancyOperationsFactory.PendingConsultancyEvidenceOperationsException.class,
+                () -> submit(fixture),
+                "terminal work must remain visible until an operator recovers and reconciles it");
+    }
+
+    @Test
     void newEvidenceOperationIsRejectedAfterDeliverableSubmission() {
         Fixture fixture = seedDraft();
         submit(fixture);
