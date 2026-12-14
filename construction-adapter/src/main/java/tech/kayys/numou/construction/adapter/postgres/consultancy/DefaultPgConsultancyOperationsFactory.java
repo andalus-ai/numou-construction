@@ -213,7 +213,7 @@ public final class DefaultPgConsultancyOperationsFactory implements PgConsultanc
                                       FROM construction_consultancy_evidence_operation
                                      WHERE tenant_id = $1 AND deliverable_id = $2
                                        AND deliverable_revision = $3
-                                       AND status IN ('PENDING', 'RETRYABLE_FAILURE')
+                                       AND status <> 'LINKED'
                                 ) AS has_unresolved
                                 """;
                         return connection.preparedQuery(pendingSql)
