@@ -1,6 +1,6 @@
 # ADR-0002: Freeze consultancy evidence before deliverable submission
 
-- **Status:** Accepted as the required implementation protocol
+- **Status:** Proposed; pending review
 - **Date:** 2026-12-14
 - **Scope:** Consultancy deliverable evidence operations owned by Numou Construction, with immutable link persistence owned by Numou Document
 
