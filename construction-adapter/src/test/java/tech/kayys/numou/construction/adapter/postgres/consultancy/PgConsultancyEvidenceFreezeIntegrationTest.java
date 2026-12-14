@@ -38,10 +38,20 @@ class PgConsultancyEvidenceFreezeIntegrationTest {
                 () -> submit(fixture).await().indefinitely(),
                 "a pending remote write must remain a submission barrier");
 
-        var claims = operations.claimDue(fixture.tenantId(), now.plusSeconds(1),
+        var firstClaims = operations.claimDue(fixture.tenantId(), now.plusSeconds(1),
                 now.plusSeconds(121), 1, "freeze-it-worker").await().indefinitely();
-        assertEquals(1, claims.size());
-        assertTrue(operations.markLinked(claims.getFirst(), now.plusSeconds(2)).await().indefinitely());
+        assertEquals(1, firstClaims.size());
+        assertTrue(operations.markRetryableFailure(firstClaims.getFirst(), "remote timeout",
+                now.plusSeconds(15), now.plusSeconds(2)).await().indefinitely());
+
+        assertThrows(DefaultPgConsultancyOperationsFactory.PendingConsultancyEvidenceOperationsException.class,
+                () -> submit(fixture).await().indefinitely(),
+                "retryable work must remain a submission barrier");
+
+        var retryClaims = operations.claimDue(fixture.tenantId(), now.plusSeconds(16),
+                now.plusSeconds(136), 1, "freeze-it-retry-worker").await().indefinitely();
+        assertEquals(1, retryClaims.size());
+        assertTrue(operations.markLinked(retryClaims.getFirst(), now.plusSeconds(17)).await().indefinitely());
 
         ConsultancyDeliverable submitted = submit(fixture).await().indefinitely();
         assertEquals(1, submitted.revision());
