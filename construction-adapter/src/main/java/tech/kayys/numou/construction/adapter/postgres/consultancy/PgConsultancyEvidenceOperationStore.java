@@ -3,12 +3,14 @@ package tech.kayys.numou.construction.adapter.postgres.consultancy;
 import io.smallrye.mutiny.Uni;
 import io.vertx.mutiny.pgclient.PgPool;
 import io.vertx.mutiny.sqlclient.Row;
+import io.vertx.mutiny.sqlclient.SqlConnection;
 import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidenceOperation;
 import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidenceOperationStore;
 import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidenceOperationStore.ClaimedConsultancyEvidenceOperation;
+import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidenceAccessDeniedException;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -112,28 +114,71 @@ public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceO
     @Inject
     PgPool pool;
 
+    private static final String LOCK_ATTACHABLE_DELIVERABLE = """
+            SELECT revision, status
+              FROM construction_consultancy_deliverable
+             WHERE tenant_id = $1 AND deliverable_id = $2
+             FOR UPDATE
+            """;
+
     @Override
     public Uni<ConsultancyEvidenceOperation> createIfAbsent(ConsultancyEvidenceOperation operation) {
         Objects.requireNonNull(operation, "operation");
-        return pool.preparedQuery(INSERT).execute(Tuple.of(
-                operation.tenantId(), operation.operationId(), operation.idempotencyKey(),
-                operation.deliverableId(), operation.deliverableRevision(), operation.documentId(), operation.documentVersionId(),
-                operation.relationship(), operation.requestedBy(), operation.requestingOrganizationId(),
-                toOffsetDateTime(operation.createdAt()), toOffsetDateTime(operation.createdAt())))
-                .map(rows -> rows.iterator().hasNext() ? map(rows.iterator().next()) : null)
-                .chain(inserted -> {
-                    if (inserted != null) return Uni.createFrom().item(inserted);
-                    return findByIdempotencyKey(operation.tenantId(), operation.idempotencyKey())
-                            .map(existing -> existing.orElseThrow(() ->
-                                    new IllegalStateException("Idempotent evidence operation disappeared after conflict")))
-                            .map(existing -> {
+        return pool.withTransaction((SqlConnection connection) ->
+                connection.preparedQuery(FIND_BY_KEY)
+                        .execute(Tuple.of(operation.tenantId(), operation.idempotencyKey()))
+                        .chain(existingRows -> {
+                            if (existingRows.iterator().hasNext()) {
+                                ConsultancyEvidenceOperation existing = map(existingRows.iterator().next());
                                 if (!sameRequest(existing, operation)) {
-                                    throw new EvidenceIdempotencyConflictException(
-                                            "Idempotency key is already used for a different evidence attachment request");
+                                    return Uni.createFrom().failure(new EvidenceIdempotencyConflictException(
+                                            "Idempotency key is already used for a different evidence attachment request"));
                                 }
-                                return existing;
-                            });
-                });
+                                // A replay returns its original result even after submission; it creates no new work.
+                                return Uni.createFrom().item(existing);
+                            }
+                            return connection.preparedQuery(LOCK_ATTACHABLE_DELIVERABLE)
+                                    .execute(Tuple.of(operation.tenantId(), operation.deliverableId()))
+                                    .chain(deliverableRows -> {
+                                        if (!deliverableRows.iterator().hasNext()) {
+                                            return Uni.createFrom().failure(new ConsultancyEvidenceAccessDeniedException(
+                                                    "Deliverable does not exist in the requested tenant"));
+                                        }
+                                        Row deliverable = deliverableRows.iterator().next();
+                                        if (deliverable.getInteger("revision") != operation.deliverableRevision()
+                                                || !"DRAFT".equals(deliverable.getString("status"))) {
+                                            return Uni.createFrom().failure(new ConsultancyEvidenceAccessDeniedException(
+                                                    "Evidence can only be attached to the exact current draft deliverable revision"));
+                                        }
+                                        return connection.preparedQuery(INSERT).execute(Tuple.of(
+                                                operation.tenantId(), operation.operationId(), operation.idempotencyKey(),
+                                                operation.deliverableId(), operation.deliverableRevision(),
+                                                operation.documentId(), operation.documentVersionId(), operation.relationship(),
+                                                operation.requestedBy(), operation.requestingOrganizationId(),
+                                                toOffsetDateTime(operation.createdAt()), toOffsetDateTime(operation.createdAt())))
+                                                .chain(insertedRows -> {
+                                                    if (insertedRows.iterator().hasNext()) {
+                                                        return Uni.createFrom().item(map(insertedRows.iterator().next()));
+                                                    }
+                                                    // Another transaction may have won the idempotency key while this
+                                                    // transaction waited for the deliverable lock.
+                                                    return connection.preparedQuery(FIND_BY_KEY)
+                                                            .execute(Tuple.of(operation.tenantId(), operation.idempotencyKey()))
+                                                            .map(rows -> {
+                                                                if (!rows.iterator().hasNext()) {
+                                                                    throw new IllegalStateException(
+                                                                            "Idempotent evidence operation disappeared after conflict");
+                                                                }
+                                                                ConsultancyEvidenceOperation existing = map(rows.iterator().next());
+                                                                if (!sameRequest(existing, operation)) {
+                                                                    throw new EvidenceIdempotencyConflictException(
+                                                                            "Idempotency key is already used for a different evidence attachment request");
+                                                                }
+                                                                return existing;
+                                                            });
+                                                });
+                                    });
+                        }));
     }
 
     @Override
