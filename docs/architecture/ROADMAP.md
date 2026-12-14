@@ -88,13 +88,14 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [x] Use Document's public DocumentLinkRepository to create append-only links pinned to immutable document versions.
 - [x] Carry the exact deliverable revision through the evidence saga and DocumentLink.aggregateRevision; include a guarded forward migration that refuses ambiguous historical backfills.
 - [x] Re-authorize evidence attachment with the target deliverable revision in the application authorization contract.
-- [ ] Include exact evidence link snapshots in immutable deliverable history at submission and acceptance.
+- [ ] Implement the evidence enqueue/claim/fence/reconcile and submit barrier from [ADR-0002](ADR-0002-consultancy-evidence-freeze.md); a pre-write authorization read alone is not race-safe.
+- [ ] Include exact evidence link snapshots in immutable deliverable history at submission and acceptance, only after the barrier passes.
 - [ ] Verify the host authorization adapter rejects stale revisions and non-attachable lifecycle states.
 - [ ] Prove accepted evidence cannot be replaced, removed, or silently advanced to a newer Document version.
 - [ ] Execute PostgreSQL revision-pinning, migration, rollback, replay, tenant-isolation, and evidence-immutability tests.
 - [ ] Complete lifecycle authorization and integration coverage for all engagement/deliverable commands.
 
-**M1.5 status:** see [CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md](CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md). Revision-pinned Document links and durable saga revision identity are implemented; immutable evidence snapshots in Construction history and PostgreSQL verification remain open.
+**M1.5 status:** see [CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md](CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md) and [ADR-0002](ADR-0002-consultancy-evidence-freeze.md). Revision-pinned Document links and durable saga revision identity are implemented. The cross-capability race protocol is now specified; implementation, immutable history snapshots, host authorization verification, and PostgreSQL tests remain open.
 
 **Exit:** complete lifecycle tests against in-memory and PostgreSQL adapters, including authorization, replay, immutable deliverable revisions, and exact-version evidence links.
 
