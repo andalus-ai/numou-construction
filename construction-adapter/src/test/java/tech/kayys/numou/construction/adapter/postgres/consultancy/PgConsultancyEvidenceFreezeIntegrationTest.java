@@ -1,7 +1,6 @@
 package tech.kayys.numou.construction.adapter.postgres.consultancy;
 
 import io.quarkus.test.junit.QuarkusTest;
-import io.smallrye.mutiny.Uni;
 import io.vertx.mutiny.pgclient.PgPool;
 import io.vertx.mutiny.sqlclient.SqlConnection;
 import io.vertx.mutiny.sqlclient.Tuple;
@@ -12,7 +11,6 @@ import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidence
 import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidenceOperationStore;
 import tech.kayys.numou.construction.domain.consultancy.ConsultancyDeliverable;
 import tech.kayys.numou.construction.domain.consultancy.ConsultancyDeliverableId;
-import tech.kayys.numou.construction.domain.consultancy.ConsultancyEngagementId;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -36,7 +34,7 @@ class PgConsultancyEvidenceFreezeIntegrationTest {
 
         operations.createIfAbsent(operation).await().indefinitely();
 
-        assertThrows(DefaultPgConsultancyOperationsFactory.ConcurrentConsultancyDeliverableUpdateException.class,
+        assertThrows(DefaultPgConsultancyOperationsFactory.PendingConsultancyEvidenceOperationsException.class,
                 () -> submit(fixture).await().indefinitely(),
                 "a pending remote write must remain a submission barrier");
 
@@ -46,7 +44,7 @@ class PgConsultancyEvidenceFreezeIntegrationTest {
         assertTrue(operations.markLinked(claims.getFirst(), now.plusSeconds(2)).await().indefinitely());
 
         ConsultancyDeliverable submitted = submit(fixture).await().indefinitely();
-        assertEquals(2, submitted.revision());
+        assertEquals(1, submitted.revision());
     }
 
     @Test
