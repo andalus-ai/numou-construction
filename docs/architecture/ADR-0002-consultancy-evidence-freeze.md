@@ -18,12 +18,12 @@ Do not implement evidence snapshots as a best-effort read of Document links duri
 
 ### Required operation protocol
 
-1. **Enqueue:** In one Construction database transaction, lock the tenant-scoped deliverable row, verify the requested revision is current and status is `DRAFT`, then insert the idempotent evidence operation. The insert must not be allowed to race past a submission transition.
-2. **Claim/fence:** A worker must atomically move the operation into a durable in-flight state under the same deliverable lock. The in-flight state remains visible until the Document write is reconciled. An expired worker lease must not make an operation invisible while its remote write may still be in progress.
+1. **Enqueue (implemented):** In one Construction database transaction, first resolve an existing idempotency replay, then lock the tenant-scoped deliverable row, verify the requested revision is current and status is `DRAFT`, and insert the idempotent evidence operation. The row lock serializes new intent with submission.
+2. **Claim/fence:** A worker claims and fences the operation row. The durable operation remains `PENDING` while claimed and remains `RETRYABLE_FAILURE` after a retryable failure; both states remain visible to the submit barrier regardless of lease expiry. Claim does not need to take the deliverable lock because it does not remove the unresolved marker. An expired worker lease must not make an operation invisible while its remote write may still be in progress.
 3. **Authorize immediately before write:** Verify tenant, actor, party membership, exact deliverable revision, `DRAFT` status, operation identity, and current fencing token. Stale revisions and non-draft states are terminal authorization failures.
 4. **Write to Document:** Use Document's public link repository with immutable Document version and exact Construction revision. Do not copy binaries, storage keys, or signed URLs.
 5. **Reconcile:** Verify the returned Document link identity and mark the operation linked in Construction. If the worker crashes after the remote write, retry the same idempotent request and reconcile the existing link; do not create a second relationship.
-6. **Submit barrier:** The Construction submit transaction locks the same deliverable row and refuses to submit while any evidence operation for that revision is pending, in-flight, or awaiting reconciliation. It may proceed only after all operations are linked or explicitly terminal and reconciled. A terminal failure must be visible to the user; it must not be silently omitted from the evidence set.
+6. **Submit barrier (implemented):** The Construction submit transaction locks the same tenant-scoped deliverable row in a separate SQL statement, then checks unresolved operations in a subsequent statement (fresh READ COMMITTED snapshot), and refuses to submit while any evidence operation for that revision is `PENDING` or `RETRYABLE_FAILURE`. It may proceed only after all operations are linked or explicitly terminal and reconciled. A terminal failure must be visible to the user; it must not be silently omitted from the evidence set.
 7. **Snapshot:** After the barrier passes, read the Document-owned immutable links for the exact deliverable revision and append them to the Construction `SUBMITTED` history entry in the same Construction transaction as the lifecycle transition and outbox event.
 8. **Accept:** Append the same exact evidence identities to the `ACCEPTED` history entry. Acceptance must not query "latest document version"; it records the link IDs and immutable Document version IDs that were actually reviewed.
 9. **After submission:** No new evidence attachment is permitted for that deliverable revision. Rejection followed by revision creates a new draft revision and new evidence set; it must not mutate the prior submitted/rejected timeline.
@@ -44,7 +44,7 @@ No binary, storage key, download URL, or document content is copied into Constru
 
 ## Concurrency and failure requirements
 
-- Enqueue, claim/fence, submit barrier, and lifecycle state transition must serialize using the same tenant-scoped Construction deliverable lock.
+- Enqueue and submit barrier/lifecycle transition serialize on the same tenant-scoped Construction deliverable row lock. Claim/fence updates the durable operation row without clearing its unresolved status; submit continues to see it.
 - A worker must not release the in-flight marker until the remote write has been reconciled as linked or terminally failed.
 - A lease timeout alone is not proof that a remote write did not happen. Recovery must repeat the same idempotent Document link request before clearing the in-flight state.
 - Submission must fail closed if the operation store cannot prove that no in-flight or unreconciled operation remains.
@@ -56,7 +56,7 @@ No binary, storage key, download URL, or document content is copied into Constru
 - Evidence history is complete at the exact submission/acceptance boundary.
 - Delayed retries cannot silently attach evidence to a submitted or accepted revision.
 - Submission may be temporarily blocked while evidence operations are being reconciled. This is intentional and safer than accepting an incomplete evidence set.
-- The implementation requires coordinated changes to the evidence-operation store, enqueue/worker protocol, lifecycle transaction, Document link adapter, PostgreSQL migration, and integration tests.
+- The first persistence gate is implemented in the Construction evidence operation store and transactional consultancy adapter, with PostgreSQL integration test source. Exact history snapshots, remote-write recovery tests, host authorization verification, and broader PostgreSQL/RLS coverage remain.
 - The authorization port alone cannot provide this guarantee; the host adapter must implement the stated checks and the persistence protocol must provide the serialization barrier.
 
 ## Acceptance tests
