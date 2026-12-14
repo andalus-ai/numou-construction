@@ -35,7 +35,7 @@ class PgConsultancyEvidenceFreezeIntegrationTest {
         operations.createIfAbsent(operation).await().indefinitely();
 
         assertThrows(DefaultPgConsultancyOperationsFactory.PendingConsultancyEvidenceOperationsException.class,
-                () -> submit(fixture).await().indefinitely(),
+                () -> submit(fixture),
                 "a pending remote write must remain a submission barrier");
 
         var firstClaims = operations.claimDue(fixture.tenantId(), now.plusSeconds(1),
@@ -53,14 +53,14 @@ class PgConsultancyEvidenceFreezeIntegrationTest {
         assertEquals(1, retryClaims.size());
         assertTrue(operations.markLinked(retryClaims.getFirst(), now.plusSeconds(17)).await().indefinitely());
 
-        ConsultancyDeliverable submitted = submit(fixture).await().indefinitely();
+        ConsultancyDeliverable submitted = submit(fixture);
         assertEquals(1, submitted.revision());
     }
 
     @Test
     void newEvidenceOperationIsRejectedAfterDeliverableSubmission() {
         Fixture fixture = seedDraft();
-        submit(fixture).await().indefinitely();
+        submit(fixture);
 
         assertThrows(ConsultancyEvidenceAccessDeniedException.class,
                 () -> operations.createIfAbsent(pending(fixture, Instant.now())).await().indefinitely());
