@@ -191,6 +191,14 @@ public final class DefaultPgConsultancyOperationsFactory implements PgConsultanc
                                review_comment = NULL, updated_at = now()
                          WHERE tenant_id = $1 AND deliverable_id = $2 AND revision = $3
                            AND status = 'DRAFT'
+                           AND NOT EXISTS (
+                               SELECT 1
+                                 FROM construction_consultancy_evidence_operation operation
+                                WHERE operation.tenant_id = $1
+                                  AND operation.deliverable_id = $2
+                                  AND operation.deliverable_revision = $3
+                                  AND operation.status IN ('PENDING', 'RETRYABLE_FAILURE')
+                           )
                         RETURNING tenant_id, deliverable_id, engagement_id, client_organization_id,
                             consultant_organization_id, code, title, description, revision, status,
                             reviewed_by_organization_id, review_comment
