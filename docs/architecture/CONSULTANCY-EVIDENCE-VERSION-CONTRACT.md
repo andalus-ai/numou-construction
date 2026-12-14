@@ -1,7 +1,7 @@
 # Consultancy evidence version integrity
 
 **Milestone:** M1.5  
-**Status:** Exact deliverable-revision pinning is implemented in the evidence saga and Document link adapter. The lifecycle freeze protocol is specified in [ADR-0002](ADR-0002-consultancy-evidence-freeze.md); implementation and PostgreSQL verification remain open.
+**Status:** Exact deliverable-revision pinning is implemented. The first lifecycle freeze gate is implemented: evidence enqueue and submission serialize on the tenant-scoped deliverable row, and submission fails closed while pending/retryable operations remain. Exact history snapshots and PostgreSQL execution/CI verification remain open.
 
 ## Ownership
 
@@ -23,7 +23,14 @@ Document's DocumentLink contract supports both documentVersionId and aggregateRe
 
 The migration must be rehearsed against a copy of production data. Existing operations with no matching history need manual reconciliation before it can proceed.
 
-## Required lifecycle freeze protocol
+## Implemented lifecycle freeze gate
+
+- New evidence intent is created inside a PostgreSQL transaction. The store first returns an existing matching idempotency replay; otherwise it locks the tenant-scoped deliverable row and requires the exact current revision in `DRAFT` before inserting the operation.
+- Submission locks that same deliverable row, then checks unresolved operations in a subsequent SQL statement so the check uses a fresh READ COMMITTED snapshot after lock contention. It refuses submission while the revision has `PENDING` or `RETRYABLE_FAILURE` operations.
+- Worker claim/lease renewal does not clear the unresolved operation status. Expired leases and retryable failures therefore continue to block submission until a successful Document write is reconciled or the operation is explicitly terminal.
+- PostgreSQL integration test source covers pending and retryable barriers, successful reconciliation, and enqueue rejection after submission. It has not yet been executed.
+
+## Remaining lifecycle freeze protocol
 
 A pre-write authorization check is necessary but insufficient because Document and Construction do not share a transaction. A worker can pass authorization and race with submission before the Document link is persisted. The system must therefore serialize operation enqueue/claim/reconciliation and lifecycle transitions using a tenant-scoped Construction deliverable lock.
 
@@ -39,7 +46,7 @@ Do not implement the snapshot as an uncoordinated `findByDeliverable` call immed
 
 ## Still required before M1.5 exit
 
-- Implement the durable enqueue/claim/fence/reconcile barrier from ADR-0002.
+- Extend recovery tests for worker crash after Document save, lease expiry, and stale fencing tokens; verify terminal failures are visible and safely reconciled.
 - Include exact evidence link snapshots in immutable Construction deliverable history at submission and acceptance.
 - Prove accepted revision evidence cannot be added, replaced, or removed, including delayed/retried saga operations.
 - Verify the host authorization adapter checks current persisted revision, `DRAFT` state, tenant and actor membership, and the operation fencing token.
@@ -56,4 +63,4 @@ Do not implement the snapshot as an uncoordinated `findByDeliverable` call immed
 
 ## Verification status
 
-Application test source has been updated to assert revision propagation and mismatch detection. No Maven compilation, unit-test execution, PostgreSQL integration run, or CI pass is claimed until a workflow run reports success.
+Application test source has been updated to assert revision propagation and mismatch detection. PostgreSQL integration test source now covers the enqueue/submit barrier, but no Maven compilation, unit-test execution, PostgreSQL integration run, migration execution, or CI pass is claimed until a workflow run reports success.
