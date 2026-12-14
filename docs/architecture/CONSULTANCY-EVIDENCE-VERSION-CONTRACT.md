@@ -32,12 +32,12 @@ The migration must be rehearsed against a copy of production data. Existing oper
 
 ## Remaining lifecycle freeze protocol
 
-A pre-write authorization check is necessary but insufficient because Document and Construction do not share a transaction. A worker can pass authorization and race with submission before the Document link is persisted. The system must therefore serialize operation enqueue/claim/reconciliation and lifecycle transitions using a tenant-scoped Construction deliverable lock.
+A pre-write authorization check is necessary but insufficient because Document and Construction do not share a transaction. A worker can pass authorization and race with submission before the Document link is persisted. New operation enqueue and lifecycle submission serialize using the tenant-scoped Construction deliverable row lock. Worker claim/fence retains the durable unresolved status on the operation row; it does not clear or hide the marker from the submit check.
 
 The normative protocol and acceptance tests are in [ADR-0002](ADR-0002-consultancy-evidence-freeze.md). In particular:
 
-- Evidence enqueue and claim/fence must verify the exact current revision and `DRAFT` state while holding the deliverable lock.
-- A durable in-flight marker must remain visible until the remote Document write is reconciled, including after worker lease expiry.
+- Evidence enqueue verifies the exact current revision and `DRAFT` state while holding the deliverable lock.
+- Worker claim/lease transitions retain `PENDING` or `RETRYABLE_FAILURE` until the remote Document write is reconciled, including after worker lease expiry.
 - Submission must fail closed while any operation is pending, in-flight, or unreconciled.
 - Only after the barrier passes may the lifecycle transaction snapshot exact Document link IDs and immutable Document version IDs into append-only Construction history.
 - Attachment is forbidden after submission. Acceptance records the same exact evidence identities that were reviewed.
