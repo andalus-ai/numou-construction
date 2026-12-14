@@ -88,7 +88,7 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [x] Use Document's public DocumentLinkRepository to create append-only links pinned to immutable document versions.
 - [x] Carry the exact deliverable revision through the evidence saga and DocumentLink.aggregateRevision; include a guarded forward migration that refuses ambiguous historical backfills.
 - [x] Re-authorize evidence attachment with the target deliverable revision in the application authorization contract.
-- [x] Serialize evidence enqueue and submission on the tenant-scoped deliverable row; fail submission while pending/retryable operations remain (initial PostgreSQL adapter implementation; integration test source added, execution pending).
+- [x] Serialize evidence enqueue and submission on the tenant-scoped deliverable row; fail submission until all evidence operations are reconciled as LINKED (including terminal failures) (initial PostgreSQL adapter implementation; integration test source added, execution pending).
 - [ ] Include exact evidence link snapshots in immutable deliverable history at submission and acceptance, only after the barrier passes.
 - [ ] Verify the host authorization adapter rejects stale revisions and non-attachable lifecycle states.
 - [ ] Prove accepted evidence cannot be replaced, removed, or silently advanced to a newer Document version.
