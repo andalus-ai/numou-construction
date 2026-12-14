@@ -1,7 +1,7 @@
 # Consultancy evidence version integrity
 
 **Milestone:** M1.5  
-**Status:** Exact deliverable-revision pinning is implemented. The first lifecycle freeze gate is implemented: evidence enqueue and submission serialize on the tenant-scoped deliverable row, and submission fails closed while pending/retryable operations remain. Exact history snapshots and PostgreSQL execution/CI verification remain open.
+**Status:** Exact deliverable-revision pinning is implemented. The first lifecycle freeze gate is implemented: evidence enqueue and submission serialize on the tenant-scoped deliverable row, and submission fails closed until every operation is reconciled as `LINKED`, including terminal failures. Exact history snapshots and PostgreSQL execution/CI verification remain open.
 
 ## Ownership
 
@@ -26,9 +26,9 @@ The migration must be rehearsed against a copy of production data. Existing oper
 ## Implemented lifecycle freeze gate
 
 - New evidence intent is created inside a PostgreSQL transaction. The store first returns an existing matching idempotency replay; otherwise it locks the tenant-scoped deliverable row and requires the exact current revision in `DRAFT` before inserting the operation.
-- Submission locks that same deliverable row, then checks unresolved operations in a subsequent SQL statement so the check uses a fresh READ COMMITTED snapshot after lock contention. It refuses submission while the revision has `PENDING` or `RETRYABLE_FAILURE` operations.
-- Worker claim/lease renewal does not clear the unresolved operation status. Expired leases and retryable failures therefore continue to block submission until a successful Document write is reconciled or the operation is explicitly terminal.
-- PostgreSQL integration test source covers pending and retryable barriers, successful reconciliation, and enqueue rejection after submission. It has not yet been executed.
+- Submission locks that same deliverable row, then checks unresolved operations in a subsequent SQL statement so the check uses a fresh READ COMMITTED snapshot after lock contention. It refuses submission while any operation for the revision is not `LINKED`, including terminal failures. Terminal operations must be recovered through the authorized admin flow and reconciled before submission.
+- Worker claim/lease renewal does not clear the unresolved operation status. Expired leases, retryable failures, and terminal failures therefore continue to block submission until authorized recovery and a successful Document write are reconciled.
+- PostgreSQL integration test source covers pending, retryable, and terminal barriers, successful reconciliation, and enqueue rejection after submission. It has not yet been executed.
 
 ## Remaining lifecycle freeze protocol
 
