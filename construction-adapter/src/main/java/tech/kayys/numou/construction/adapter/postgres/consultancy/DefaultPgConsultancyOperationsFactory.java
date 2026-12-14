@@ -174,6 +174,63 @@ public final class DefaultPgConsultancyOperationsFactory implements PgConsultanc
                 String tenantId, ConsultancyDeliverable deliverable) {
             requireText(tenantId, "tenantId");
             Objects.requireNonNull(deliverable, "deliverable");
+            Uni<Void> barrier = deliverable.status() == ConsultancyDeliverableStatus.SUBMITTED
+                    ? requireNoUnresolvedEvidence(tenantId, deliverable)
+                    : Uni.createFrom().voidItem();
+            return barrier.chain(() -> updateDeliverableRow(tenantId, deliverable));
+        }
+
+        /**
+         * The row lock is deliberately acquired in a separate statement before
+         * checking operation state. Under READ COMMITTED this gives the EXISTS
+         * query a fresh snapshot after any concurrent enqueue transaction releases
+         * the same deliverable lock.
+         */
+        private Uni<Void> requireNoUnresolvedEvidence(
+                String tenantId, ConsultancyDeliverable deliverable) {
+            String lockSql = """
+                    SELECT revision, status
+                      FROM construction_consultancy_deliverable
+                     WHERE tenant_id = $1 AND deliverable_id = $2
+                     FOR UPDATE
+                    """;
+            return connection.preparedQuery(lockSql)
+                    .execute(Tuple.of(tenantId, deliverable.id().value()))
+                    .chain(rows -> {
+                        if (!rows.iterator().hasNext()) {
+                            return Uni.createFrom().failure(new ConcurrentConsultancyDeliverableUpdateException(
+                                    "Deliverable no longer exists in the requested tenant"));
+                        }
+                        Row current = rows.iterator().next();
+                        if (current.getInteger("revision") != deliverable.revision()
+                                || !"DRAFT".equals(current.getString("status"))) {
+                            return Uni.createFrom().failure(new ConcurrentConsultancyDeliverableUpdateException(
+                                    "Deliverable changed concurrently or is no longer a draft"));
+                        }
+                        String pendingSql = """
+                                SELECT EXISTS (
+                                    SELECT 1
+                                      FROM construction_consultancy_evidence_operation
+                                     WHERE tenant_id = $1 AND deliverable_id = $2
+                                       AND deliverable_revision = $3
+                                       AND status IN ('PENDING', 'RETRYABLE_FAILURE')
+                                ) AS has_unresolved
+                                """;
+                        return connection.preparedQuery(pendingSql)
+                                .execute(Tuple.of(tenantId, deliverable.id().value(), deliverable.revision()))
+                                .chain(pendingRows -> {
+                                    boolean unresolved = pendingRows.iterator().next().getBoolean("has_unresolved");
+                                    if (unresolved) {
+                                        return Uni.createFrom().failure(new PendingConsultancyEvidenceOperationsException(
+                                                "Deliverable cannot be submitted while evidence operations are pending or unreconciled"));
+                                    }
+                                    return Uni.createFrom().voidItem();
+                                });
+                    });
+        }
+
+        private Uni<ConsultancyDeliverable> updateDeliverableRow(
+                String tenantId, ConsultancyDeliverable deliverable) {
             String sql = switch (deliverable.status()) {
                 case DRAFT -> """
                         UPDATE construction_consultancy_deliverable
@@ -191,14 +248,6 @@ public final class DefaultPgConsultancyOperationsFactory implements PgConsultanc
                                review_comment = NULL, updated_at = now()
                          WHERE tenant_id = $1 AND deliverable_id = $2 AND revision = $3
                            AND status = 'DRAFT'
-                           AND NOT EXISTS (
-                               SELECT 1
-                                 FROM construction_consultancy_evidence_operation operation
-                                WHERE operation.tenant_id = $1
-                                  AND operation.deliverable_id = $2
-                                  AND operation.deliverable_revision = $3
-                                  AND operation.status IN ('PENDING', 'RETRYABLE_FAILURE')
-                           )
                         RETURNING tenant_id, deliverable_id, engagement_id, client_organization_id,
                             consultant_organization_id, code, title, description, revision, status,
                             reviewed_by_organization_id, review_comment
@@ -354,6 +403,13 @@ public final class DefaultPgConsultancyOperationsFactory implements PgConsultanc
 
         private static void requireText(String value, String name) {
             if (value == null || value.isBlank()) throw new IllegalArgumentException(name + " is required");
+        }
+    }
+
+    /** Submission is blocked until all remote evidence writes are reconciled. */
+    public static final class PendingConsultancyEvidenceOperationsException extends RuntimeException {
+        public PendingConsultancyEvidenceOperationsException(String message) {
+            super(message);
         }
     }
 
