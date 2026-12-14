@@ -45,7 +45,7 @@ class PgConsultancyEvidenceFreezeIntegrationTest {
                 now.plusSeconds(15), now.plusSeconds(2)).await().indefinitely());
 
         assertThrows(DefaultPgConsultancyOperationsFactory.PendingConsultancyEvidenceOperationsException.class,
-                () -> submit(fixture).await().indefinitely(),
+                () -> submit(fixture),
                 "retryable work must remain a submission barrier");
 
         var retryClaims = operations.claimDue(fixture.tenantId(), now.plusSeconds(16),
