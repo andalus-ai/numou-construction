@@ -1,7 +1,7 @@
 # Consultancy evidence version integrity
 
 **Milestone:** M1.5  
-**Status:** Exact deliverable-revision pinning is implemented in the evidence saga and Document link adapter. Immutable history snapshots and end-to-end PostgreSQL verification remain open.
+**Status:** Exact deliverable-revision pinning is implemented in the evidence saga and Document link adapter. The lifecycle freeze protocol is specified in [ADR-0002](ADR-0002-consultancy-evidence-freeze.md); implementation and PostgreSQL verification remain open.
 
 ## Ownership
 
@@ -23,11 +23,26 @@ Document's DocumentLink contract supports both documentVersionId and aggregateRe
 
 The migration must be rehearsed against a copy of production data. Existing operations with no matching history need manual reconciliation before it can proceed.
 
+## Required lifecycle freeze protocol
+
+A pre-write authorization check is necessary but insufficient because Document and Construction do not share a transaction. A worker can pass authorization and race with submission before the Document link is persisted. The system must therefore serialize operation enqueue/claim/reconciliation and lifecycle transitions using a tenant-scoped Construction deliverable lock.
+
+The normative protocol and acceptance tests are in [ADR-0002](ADR-0002-consultancy-evidence-freeze.md). In particular:
+
+- Evidence enqueue and claim/fence must verify the exact current revision and `DRAFT` state while holding the deliverable lock.
+- A durable in-flight marker must remain visible until the remote Document write is reconciled, including after worker lease expiry.
+- Submission must fail closed while any operation is pending, in-flight, or unreconciled.
+- Only after the barrier passes may the lifecycle transaction snapshot exact Document link IDs and immutable Document version IDs into append-only Construction history.
+- Attachment is forbidden after submission. Acceptance records the same exact evidence identities that were reviewed.
+
+Do not implement the snapshot as an uncoordinated `findByDeliverable` call immediately before submission; that has a race with delayed workers.
+
 ## Still required before M1.5 exit
 
-- Include the exact evidence link snapshot in immutable Construction deliverable history at submission and acceptance.
+- Implement the durable enqueue/claim/fence/reconcile barrier from ADR-0002.
+- Include exact evidence link snapshots in immutable Construction deliverable history at submission and acceptance.
 - Prove accepted revision evidence cannot be added, replaced, or removed, including delayed/retried saga operations.
-- Ensure the host authorization implementation checks current persisted revision and eligible lifecycle status, not merely party membership.
+- Verify the host authorization adapter checks current persisted revision, `DRAFT` state, tenant and actor membership, and the operation fencing token.
 - Add Document adapter contract tests for same-tenant exact version, cross-tenant access, absent version, and no fallback to latest.
 - Add PostgreSQL tests for revision-pinned idempotency, stale revision rejection, accepted-revision immutability, tenant isolation, and migration backfill/abort behavior.
 - Test that evidence download delegates to Document's supported authorization and clean-scan path.
