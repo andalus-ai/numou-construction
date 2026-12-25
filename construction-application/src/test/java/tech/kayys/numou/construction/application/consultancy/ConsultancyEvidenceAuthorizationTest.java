@@ -17,7 +17,7 @@ class ConsultancyEvidenceAuthorizationTest {
         UUID version = UUID.randomUUID();
 
         var deliverableRequest = new ConsultancyEvidenceAuthorization.DeliverableAccess(
-                " tenant-a ", actor, organization, deliverable,
+                " tenant-a ", actor, organization, deliverable, 5,
                 ConsultancyEvidenceAuthorization.Action.ATTACH_EVIDENCE);
         var documentRequest = new ConsultancyEvidenceAuthorization.DocumentAccess(
                 "tenant-a", actor, organization, document, version,
@@ -35,7 +35,7 @@ class ConsultancyEvidenceAuthorizationTest {
         UUID id = UUID.randomUUID();
 
         assertThatThrownBy(() -> new ConsultancyEvidenceAuthorization.DeliverableAccess(
-                " ", actor, organization, id, ConsultancyEvidenceAuthorization.Action.VIEW_EVIDENCE))
+                " ", actor, organization, id, 1, ConsultancyEvidenceAuthorization.Action.VIEW_EVIDENCE))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThatThrownBy(() -> new ConsultancyEvidenceAuthorization.DocumentAccess(

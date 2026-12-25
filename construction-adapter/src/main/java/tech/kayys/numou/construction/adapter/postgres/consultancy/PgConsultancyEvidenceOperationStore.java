@@ -3,12 +3,14 @@ package tech.kayys.numou.construction.adapter.postgres.consultancy;
 import io.smallrye.mutiny.Uni;
 import io.vertx.mutiny.pgclient.PgPool;
 import io.vertx.mutiny.sqlclient.Row;
+import io.vertx.mutiny.sqlclient.SqlConnection;
 import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidenceOperation;
 import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidenceOperationStore;
 import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidenceOperationStore.ClaimedConsultancyEvidenceOperation;
+import tech.kayys.numou.construction.application.consultancy.ConsultancyEvidenceAccessDeniedException;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -23,17 +25,17 @@ import java.util.UUID;
 @ApplicationScoped
 public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceOperationStore {
     private static final String COLUMNS = """
-            tenant_id, operation_id, idempotency_key, deliverable_id, document_id,
+            tenant_id, operation_id, idempotency_key, deliverable_id, deliverable_revision, document_id,
             document_version_id, relationship, requested_by, requesting_organization_id, status, attempts,
             last_failure, created_at, updated_at
             """;
 
     private static final String INSERT = """
             INSERT INTO construction_consultancy_evidence_operation
-                (tenant_id, operation_id, idempotency_key, deliverable_id, document_id,
+                (tenant_id, operation_id, idempotency_key, deliverable_id, deliverable_revision, document_id,
                  document_version_id, relationship, requested_by, requesting_organization_id, status, attempts,
                  last_failure, available_at, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING', 0, NULL, $10, $11, $11)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'PENDING', 0, NULL, $11, $12, $12)
             ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
             RETURNING
             """ + COLUMNS;
@@ -70,7 +72,7 @@ public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceO
              WHERE operation.tenant_id = claimable.tenant_id
                AND operation.operation_id = claimable.operation_id
             RETURNING operation.tenant_id, operation.operation_id, operation.idempotency_key,
-                      operation.deliverable_id, operation.document_id, operation.document_version_id,
+                      operation.deliverable_id, operation.deliverable_revision, operation.document_id, operation.document_version_id,
                       operation.relationship, operation.requested_by, operation.requesting_organization_id, operation.status,
                       operation.attempts, operation.last_failure, operation.created_at,
                       operation.updated_at, operation.worker_id, operation.lease_token,
@@ -112,28 +114,71 @@ public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceO
     @Inject
     PgPool pool;
 
+    private static final String LOCK_ATTACHABLE_DELIVERABLE = """
+            SELECT revision, status
+              FROM construction_consultancy_deliverable
+             WHERE tenant_id = $1 AND deliverable_id = $2
+             FOR UPDATE
+            """;
+
     @Override
     public Uni<ConsultancyEvidenceOperation> createIfAbsent(ConsultancyEvidenceOperation operation) {
         Objects.requireNonNull(operation, "operation");
-        return pool.preparedQuery(INSERT).execute(Tuple.of(
-                operation.tenantId(), operation.operationId(), operation.idempotencyKey(),
-                operation.deliverableId(), operation.documentId(), operation.documentVersionId(),
-                operation.relationship(), operation.requestedBy(), operation.requestingOrganizationId(),
-                toOffsetDateTime(operation.createdAt()), toOffsetDateTime(operation.createdAt())))
-                .map(rows -> rows.iterator().hasNext() ? map(rows.iterator().next()) : null)
-                .chain(inserted -> {
-                    if (inserted != null) return Uni.createFrom().item(inserted);
-                    return findByIdempotencyKey(operation.tenantId(), operation.idempotencyKey())
-                            .map(existing -> existing.orElseThrow(() ->
-                                    new IllegalStateException("Idempotent evidence operation disappeared after conflict")))
-                            .map(existing -> {
+        return pool.withTransaction((SqlConnection connection) ->
+                connection.preparedQuery(FIND_BY_KEY)
+                        .execute(Tuple.of(operation.tenantId(), operation.idempotencyKey()))
+                        .chain(existingRows -> {
+                            if (existingRows.iterator().hasNext()) {
+                                ConsultancyEvidenceOperation existing = map(existingRows.iterator().next());
                                 if (!sameRequest(existing, operation)) {
-                                    throw new EvidenceIdempotencyConflictException(
-                                            "Idempotency key is already used for a different evidence attachment request");
+                                    return Uni.createFrom().failure(new EvidenceIdempotencyConflictException(
+                                            "Idempotency key is already used for a different evidence attachment request"));
                                 }
-                                return existing;
-                            });
-                });
+                                // A replay returns its original result even after submission; it creates no new work.
+                                return Uni.createFrom().item(existing);
+                            }
+                            return connection.preparedQuery(LOCK_ATTACHABLE_DELIVERABLE)
+                                    .execute(Tuple.of(operation.tenantId(), operation.deliverableId()))
+                                    .chain(deliverableRows -> {
+                                        if (!deliverableRows.iterator().hasNext()) {
+                                            return Uni.createFrom().failure(new ConsultancyEvidenceAccessDeniedException(
+                                                    "Deliverable does not exist in the requested tenant"));
+                                        }
+                                        Row deliverable = deliverableRows.iterator().next();
+                                        if (deliverable.getInteger("revision") != operation.deliverableRevision()
+                                                || !"DRAFT".equals(deliverable.getString("status"))) {
+                                            return Uni.createFrom().failure(new ConsultancyEvidenceAccessDeniedException(
+                                                    "Evidence can only be attached to the exact current draft deliverable revision"));
+                                        }
+                                        return connection.preparedQuery(INSERT).execute(Tuple.of(
+                                                operation.tenantId(), operation.operationId(), operation.idempotencyKey(),
+                                                operation.deliverableId(), operation.deliverableRevision(),
+                                                operation.documentId(), operation.documentVersionId(), operation.relationship(),
+                                                operation.requestedBy(), operation.requestingOrganizationId(),
+                                                toOffsetDateTime(operation.createdAt()), toOffsetDateTime(operation.createdAt())))
+                                                .chain(insertedRows -> {
+                                                    if (insertedRows.iterator().hasNext()) {
+                                                        return Uni.createFrom().item(map(insertedRows.iterator().next()));
+                                                    }
+                                                    // Another transaction may have won the idempotency key while this
+                                                    // transaction waited for the deliverable lock.
+                                                    return connection.preparedQuery(FIND_BY_KEY)
+                                                            .execute(Tuple.of(operation.tenantId(), operation.idempotencyKey()))
+                                                            .map(rows -> {
+                                                                if (!rows.iterator().hasNext()) {
+                                                                    throw new IllegalStateException(
+                                                                            "Idempotent evidence operation disappeared after conflict");
+                                                                }
+                                                                ConsultancyEvidenceOperation existing = map(rows.iterator().next());
+                                                                if (!sameRequest(existing, operation)) {
+                                                                    throw new EvidenceIdempotencyConflictException(
+                                                                            "Idempotency key is already used for a different evidence attachment request");
+                                                                }
+                                                                return existing;
+                                                            });
+                                                });
+                                    });
+                        }));
     }
 
     @Override
@@ -239,6 +284,7 @@ public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceO
     private static boolean sameRequest(
             ConsultancyEvidenceOperation existing, ConsultancyEvidenceOperation requested) {
         return existing.deliverableId().equals(requested.deliverableId())
+                && existing.deliverableRevision() == requested.deliverableRevision()
                 && existing.documentId().equals(requested.documentId())
                 && existing.documentVersionId().equals(requested.documentVersionId())
                 && existing.relationship().equals(requested.relationship())
@@ -249,7 +295,8 @@ public class PgConsultancyEvidenceOperationStore implements ConsultancyEvidenceO
     private static ConsultancyEvidenceOperation map(Row row) {
         return new ConsultancyEvidenceOperation(
                 row.getUUID("operation_id"), row.getString("tenant_id"), row.getString("idempotency_key"),
-                row.getUUID("deliverable_id"), row.getUUID("document_id"), row.getUUID("document_version_id"),
+                row.getUUID("deliverable_id"), row.getInteger("deliverable_revision"),
+                row.getUUID("document_id"), row.getUUID("document_version_id"),
                 row.getString("relationship"), row.getUUID("requested_by"), row.getUUID("requesting_organization_id"),
                 ConsultancyEvidenceOperation.Status.valueOf(row.getString("status")),
                 row.getInteger("attempts"), row.getString("last_failure"),

@@ -1,7 +1,7 @@
 # Numou Construction — Architecture Audit and Roadmap
 
 **Status:** M0 repository baseline and dependency recovery in progress  
-**Last reviewed:** 2026-12-09  
+**Last reviewed:** 2026-12-12  
 **Source:** [andalus-ai/numou-construction](https://github.com/andalus-ai/numou-construction), with ownership alignment against [Numou Core](https://github.com/andalus-ai/numu).
 
 ## 1. Product and architecture decision
@@ -71,7 +71,7 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [x] Add repository onboarding and contributor/agent guardrails.
 - [x] Adopt the canonical shared parent coordinate and remove workspace-relative parent coupling.
 - [x] Give the Construction BOM a unique identity and include it in the reactor.
-- [x] Inventory direct cross-capability dependencies and source availability.
+- [x] Inventory direct cross-repository dependencies and source availability.
 - [x] Add Maven model CI.
 - [ ] Verify published shared parent/BOM and all direct capability artifacts in a clean external consumer.
 - [ ] Resolve Project, Quantity and Scope source/publication blockers.
@@ -81,6 +81,23 @@ This is the intended ownership model. The current Maven graph must be checked ag
 
 ### M1 — Consultancy lifecycle hardening
 
+- [x] Implement authorized consultancy command execution and re-authorize completed idempotent replays (M1.2).
+- [x] Enforce accepted deliverable immutability and add a competing-review PostgreSQL test source (M1.3).
+- [x] Add aggregate/history/outbox rollback integration test source (M1.4).
+- [x] Define a Construction-owned exact Document-version lookup SPI and immutable evidence snapshot value contract (M1.5 contract foundation).
+- [x] Use Document's public DocumentLinkRepository to create append-only links pinned to immutable document versions.
+- [x] Carry the exact deliverable revision through the evidence saga and DocumentLink.aggregateRevision; include a guarded forward migration that refuses ambiguous historical backfills.
+- [x] Re-authorize evidence attachment with the target deliverable revision in the application authorization contract.
+- [x] Serialize evidence enqueue and submission on the tenant-scoped deliverable row; fail submission until all evidence operations are reconciled as LINKED (including terminal failures) (initial PostgreSQL adapter implementation; integration test source added, execution pending).
+- [ ] Include exact evidence link snapshots in immutable deliverable history at submission and acceptance, only after the barrier passes.
+- [ ] Verify the host authorization adapter rejects stale revisions and non-attachable lifecycle states.
+- [ ] Prove accepted evidence cannot be replaced, removed, or silently advanced to a newer Document version.
+- [ ] Execute PostgreSQL revision-pinning, migration, rollback, replay, tenant-isolation, and evidence-immutability tests.
+- [ ] Complete lifecycle authorization and integration coverage for all engagement/deliverable commands.
+
+**M1.5 status:** see [CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md](CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md) and [ADR-0002](ADR-0002-consultancy-evidence-freeze.md). Revision-pinned Document links and durable saga revision identity are implemented. The cross-capability race protocol is specified and its enqueue/submit barrier is implemented. Immutable history snapshots, worker crash/recovery proof, host authorization verification, and executed PostgreSQL/CI tests remain open.
+
+**Exit:** complete lifecycle tests against in-memory and PostgreSQL adapters, including authorization, replay, immutable deliverable revisions, and exact-version evidence links.
 - [x] Consultancy engagement creation now appends `ConsultancyEngagement.Created` to the transactional outbox in the same transaction as the aggregate write and idempotency outcome.
 - [x] Add an opt-in PostgreSQL integration test proving command replay returns the original receipt and does not duplicate the creation event.
 - [x] Add `executeAuthorized(...)` so authorization runs before idempotency reservation/replay; migrate all consultancy write handlers to it.
@@ -133,6 +150,22 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [ ] Add contract tests and failure/replay scenarios.
 
 **Exit:** no duplicate Money/ledger/payment implementation; end-to-end contract tests with Finance.
+
+### M4.1 — Construction variation application hardening
+
+- [x] Distinguish variation approval from application and bind each change order to its construction contract (M05.1–M05.2).
+- [x] Capture immutable, currency-checked variation valuation snapshots (M05.3).
+- [x] Define the trusted-context application command and atomic workflow SPI boundary (M05.4).
+- [x] Add tenant-scoped effective contract value, immutable valuation and item-reference PostgreSQL tables (M05.5 persistence foundation).
+- [x] Add transaction-bound PostgreSQL balance initialization and compare-and-set valuation persistence primitives.
+- [ ] Persist and load canonical ConstructionContract, ChangeOrder and ChangeOrderItem aggregates in PostgreSQL.
+- [ ] Wire the variation operations factory into TransactionalCommandContext and PgTransactionalCommandRunner.
+- [ ] Implement one transaction for lifecycle validation, balance CAS, valuation/items, applied-state transition, idempotency completion and outbox append.
+- [ ] Add and execute PostgreSQL tests for duplicate/concurrent application, tenant/project/contract mismatch, rollback, and outbox failure.
+
+**M05.5 status:** additive valuation-ledger schema and transaction-bound SQL primitives are implemented. This is not yet an end-to-end workflow: canonical contract/change-order/item persistence and transaction-context wiring remain open. Do not enable the application handler in a production profile until those items and integration tests pass.
+
+**Exit:** exactly-once effective contract revision under concurrency, immutable valuation history, and atomic outbox/idempotency behavior with tenant isolation.
 
 ### M5 — Field operations and ecosystem interoperability
 
