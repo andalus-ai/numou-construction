@@ -15,7 +15,8 @@
     <artifactId>numou-construction-adapter</artifactId>
     <name>Numou Construction - Adapter</name>
     <description>
-        Infrastructure and in-memory adapter implementations for Construction SPI ports.
+        Infrastructure and in-memory adapter implementations for Construction SPI ports,
+        including optional Numou Project extension integration.
     </description>
 
     <properties>
@@ -44,6 +45,12 @@
         <dependency>
             <groupId>tech.kayys.numou</groupId>
             <artifactId>numou-construction-application</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Stable cross-context extension contract; published by numou-project. -->
+        <dependency>
+            <groupId>tech.kayys.numou</groupId>
+            <artifactId>numou-project-spi</artifactId>
             <version>${project.version}</version>
         </dependency>
         <!-- Construction integrates with Document through its application port only. -->
