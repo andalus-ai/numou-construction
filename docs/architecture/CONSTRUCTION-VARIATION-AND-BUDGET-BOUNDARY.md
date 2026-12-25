@@ -10,7 +10,7 @@ This document defines the boundary between construction change control, neutral 
 - **numou-finance** remains authoritative for accounting, invoices, receivables/payables, and actual settlement.
 
 ## Meaning of construction cost impact
-A construction variation item's costImpact() is an indicative calculation of quantity delta multiplied by the proposed unit rate. It is not:
+A construction variation item's indicative impact is quantity delta multiplied by the proposed unit rate. New currency-aware items must supply an explicit currency and matching quantity/rate units; the resulting `VariationFinancialImpact` carries the amount, currency, and unit basis. The legacy numeric `costImpact()` remains deprecated for compatibility and is not suitable for budget-control requests. Legacy items without currency/unit metadata cannot produce a `VariationFinancialImpact`. This impact is not:
 - a budget allocation or budget revision;
 - a commitment or reservation of funds;
 - an approved contract value change by itself;
@@ -60,3 +60,12 @@ This is intentionally not yet a Budget adapter. The current `numou-budget` appli
 - how WARN decisions are handled by tenant policy.
 
 The port must not be treated as a reservation. A successful evaluation can become stale immediately; any later reservation/commitment must be a distinct idempotent command owned by `numou-budget`.
+
+## Currency-aware variation impact (M05.3)
+
+- `VariationFinancialImpact` is a construction-owned value object for an indicative amount, currency, and quantity unit.
+- Currency is explicit; the domain does not infer it from a tenant, project, contract, or budget.
+- Quantity and rate units must match exactly. Unit conversion and cross-currency conversion are deliberately outside this value object and require an explicit, governed conversion policy.
+- Existing `ChangeOrderItem.create(...)` callers remain source-compatible but create legacy unpriced items. They can use the deprecated numeric calculation for transition purposes, but cannot be passed to a budget adapter as a currency-aware amount.
+- The currency-aware factory is additive. Persistence adapters and mappers must be updated before making the new fields mandatory in stored records.
+- This milestone does not yet implement partial approval, revised proposal versioning, or commitment creation. An approved proposal must not be edited in place; a revised proposal needs a new version/decision history and an explicit supersession relationship before that lifecycle is added.
