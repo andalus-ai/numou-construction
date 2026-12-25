@@ -15,7 +15,7 @@ class VariationProposalRevisionTest {
 
     private ChangeOrder underReview() {
         var order = ChangeOrder.create(UUID.randomUUID(), UUID.randomUUID(), "CO-1",
-                "Additional excavation", ChangeOrderType.VARIATION, "Site condition");
+                "Additional excavation", ChangeOrderType.FIELD_CONDITION, "Site condition");
         order.submit();
         order.startReview();
         return order;
