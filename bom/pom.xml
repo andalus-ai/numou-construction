@@ -16,8 +16,9 @@
     <packaging>pom</packaging>
     <name>Numou Construction BOM</name>
     <description>
-        Version alignment for Construction modules and their direct Numou capability
-        contracts. This BOM does not replace or duplicate the platform BOM.
+        Version alignment for the Construction capability and its direct
+        Numou platform contracts. Platform-wide dependency alignment remains
+        owned by the shared Numou platform BOM.
     </description>
 
     <dependencyManagement>
