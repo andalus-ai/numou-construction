@@ -90,3 +90,6 @@ See [M03 Construction improvement audit](docs/architecture/M03-CONSTRUCTION-IMPR
 ### Construction variation and budget boundary
 
 See [Construction Variation and Budget Ownership](docs/architecture/CONSTRUCTION-VARIATION-AND-BUDGET-BOUNDARY.md) for the ownership split between construction change orders, neutral project governance, `numou-budget`, and Finance.
+
+
+The variation lifecycle now distinguishes **APPROVED** from **APPLIED**. Approval authorizes a proposed change; application is the separate action that makes it effective against construction baselines. See [M05.1 variation lifecycle hardening](docs/architecture/M05.1-VARIATION-LIFECYCLE-HARDENING.md). Application handlers, authorization metadata, transactional outbox integration and persistence tests remain follow-up work.
