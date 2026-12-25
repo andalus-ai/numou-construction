@@ -2,17 +2,14 @@ package tech.kayys.numou.construction.adapter.postgres.variation;
 
 import io.smallrye.mutiny.Uni;
 import io.vertx.mutiny.sqlclient.Row;
-import io.vertx.mutiny.sqlclient.RowSet;
 import io.vertx.mutiny.sqlclient.SqlConnection;
 import io.vertx.mutiny.sqlclient.Tuple;
 import tech.kayys.numou.construction.domain.contract.ContractValue;
 import tech.kayys.numou.construction.domain.variation.ContractVariationValuationSnapshot;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Currency;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -127,19 +124,24 @@ public final class PgVariationApplicationStore {
         }
         OffsetDateTime appliedAt = toOffsetDateTime(snapshot.appliedAt());
         return connection.preparedQuery(ADVANCE_BALANCE)
-                .execute(Tuple.of(tenantId, projectId, contractId, expectedContractRevision,
-                        original.amount(), original.currency().getCurrencyCode(),
-                        revised.amount(), appliedAt))
+                .execute(Tuple.tuple()
+                        .addValue(tenantId).addValue(projectId).addValue(contractId)
+                        .addValue(expectedContractRevision).addValue(original.amount())
+                        .addValue(original.currency().getCurrencyCode()).addValue(revised.amount())
+                        .addValue(appliedAt))
                 .flatMap(updated -> {
                     if (updated.rowCount() != 1) {
                         return Uni.createFrom().failure(new IllegalStateException(
                                 "Contract variation balance changed; reload and retry"));
                     }
                     return connection.preparedQuery(INSERT_VALUATION)
-                            .execute(Tuple.of(tenantId, projectId, contractId, snapshot.variationId(),
-                                    snapshot.revision(), expectedContractRevision + 1, actorId,
-                                    original.amount(), snapshot.signedAdjustment(), revised.amount(),
-                                    revised.currency().getCurrencyCode(), appliedAt))
+                            .execute(Tuple.tuple()
+                                    .addValue(tenantId).addValue(projectId).addValue(contractId)
+                                    .addValue(snapshot.variationId()).addValue(snapshot.revision())
+                                    .addValue(expectedContractRevision + 1).addValue(actorId)
+                                    .addValue(original.amount()).addValue(snapshot.signedAdjustment())
+                                    .addValue(revised.amount()).addValue(revised.currency().getCurrencyCode())
+                                    .addValue(appliedAt))
                             .flatMap(ignored -> insertItems(tenantId, snapshot, 0));
                 });
     }
