@@ -39,6 +39,25 @@ public final class ChangeOrder extends AbstractAggregateRoot<ChangeOrderId> {
         return changeOrder;
     }
 
+    /** Guards proposal writes against the current aggregate state and aggregate identity. */
+    public void assertProposalRevisionAllowed(UUID proposalChangeOrderId) {
+        if (!id().value().equals(Objects.requireNonNull(proposalChangeOrderId, "Change order id cannot be null"))) {
+            throw new IllegalArgumentException("Proposal belongs to a different change order");
+        }
+        if (status != ChangeOrderStatus.DRAFT && status != ChangeOrderStatus.SUBMITTED
+                && status != ChangeOrderStatus.UNDER_REVIEW) {
+            throw new IllegalStateException("Proposal cannot be revised while change order is " + status);
+        }
+    }
+
+    /** Line-level reviewer decisions are accepted only while the order is under review. */
+    public void assertProposalDecisionAllowed(UUID proposalChangeOrderId) {
+        if (!id().value().equals(Objects.requireNonNull(proposalChangeOrderId, "Change order id cannot be null"))) {
+            throw new IllegalArgumentException("Proposal belongs to a different change order");
+        }
+        requireStatus(ChangeOrderStatus.UNDER_REVIEW);
+    }
+
     public void submit() {
         requireStatus(ChangeOrderStatus.DRAFT);
         status = ChangeOrderStatus.SUBMITTED;
