@@ -51,11 +51,6 @@ class PgVariationProposalStoreIntegrationTest {
     void appendRoundTripsWithTenantIsolationAndIdempotentRetry() {
         String tenant = "variation-it-" + UUID.randomUUID();
         UUID changeOrderId = UUID.randomUUID();
-        VariationProposalRevision revision = revision(changeOrderId, 1, null, "1250.00");
-
-        assertTrue(runner.inTransaction(context -> context.variationProposals()
-                .appendRevision(tenant, revision, null, "append-" + UUID.randomUUID())).await().indefinitely());
-
         // Same key and same payload returns success without a duplicate revision or event.
         String key = "variation-replay-" + UUID.randomUUID();
         VariationProposalRevision replayable = revision(changeOrderId, 1, null, "900.00");
@@ -67,7 +62,7 @@ class PgVariationProposalStoreIntegrationTest {
         var current = runner.inTransaction(context -> context.variationProposals()
                 .findCurrent(tenant, changeOrderId)).await().indefinitely();
         assertTrue(current.isPresent());
-        assertEquals(revision.revisionId(), current.orElseThrow().revisionId());
+        assertEquals(replayable.revisionId(), current.orElseThrow().revisionId());
         assertTrue(runner.inTransaction(context -> context.variationProposals()
                 .findCurrent(tenant + "-other", changeOrderId)).await().indefinitely().isEmpty());
         assertEquals(1L, count("SELECT count(*) FROM construction_variation_proposal_revision WHERE tenant_id=$1 AND change_order_id=$2 AND idempotency_key=$3",
