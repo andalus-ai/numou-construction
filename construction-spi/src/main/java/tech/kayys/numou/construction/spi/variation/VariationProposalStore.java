@@ -26,6 +26,9 @@ import java.util.UUID;
 public interface VariationProposalStore {
     Uni<Optional<VariationProposalRevision>> findCurrent(String tenantId, UUID changeOrderId);
 
+    /** Finds a previously committed revision for an idempotent command replay. */
+    Uni<Optional<VariationProposalRevision>> findRevisionByIdempotencyKey(String tenantId, String idempotencyKey);
+
     Uni<List<VariationProposalRevision>> listRevisions(String tenantId, UUID changeOrderId);
 
     Uni<Boolean> appendRevision(
