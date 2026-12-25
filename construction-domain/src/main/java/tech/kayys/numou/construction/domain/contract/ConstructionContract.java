@@ -1,8 +1,12 @@
 package tech.kayys.numou.construction.domain.contract;
 
 import tech.kayys.numou.construction.domain.contract.event.ConstructionContractActivated;
+import tech.kayys.numou.construction.domain.contract.event.ConstructionContractClosed;
 import tech.kayys.numou.construction.domain.contract.event.ConstructionContractCreated;
+import tech.kayys.numou.construction.domain.contract.event.ConstructionContractSuspended;
+import tech.kayys.numou.construction.domain.contract.event.ConstructionContractTerminated;
 import tech.kayys.numou.foundation.domain.entity.AbstractAggregateRoot;
+
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -10,10 +14,10 @@ import java.util.UUID;
 public final class ConstructionContract extends AbstractAggregateRoot<ConstructionContractId> {
     private final UUID projectId;
     private final String contractNumber;
-    private String title;
-    private ContractParty client;
-    private ContractParty contractor;
-    private ContractValue originalValue;
+    private final String title;
+    private final ContractParty client;
+    private final ContractParty contractor;
+    private final ContractValue originalValue;
     private ContractStatus status;
 
     private ConstructionContract(
@@ -27,11 +31,20 @@ public final class ConstructionContract extends AbstractAggregateRoot<Constructi
     ) {
         super(id);
         this.projectId = Objects.requireNonNull(projectId, "Project id cannot be null");
-        this.contractNumber = Objects.requireNonNull(contractNumber, "Contract number cannot be null");
-        this.title = Objects.requireNonNull(title, "Title cannot be blank");
+        this.contractNumber = requireText(contractNumber, "Contract number");
+        this.title = requireText(title, "Title");
         this.client = Objects.requireNonNull(client, "Client party cannot be null");
         this.contractor = Objects.requireNonNull(contractor, "Contractor party cannot be null");
         this.originalValue = Objects.requireNonNull(originalValue, "Original value cannot be null");
+        if (client.id().equals(contractor.id())) {
+            throw new IllegalArgumentException("Client and contractor must be different parties");
+        }
+        if (client.role() != ContractPartyRole.CLIENT) {
+            throw new IllegalArgumentException("Client party must have CLIENT role");
+        }
+        if (contractor.role() != ContractPartyRole.MAIN_CONTRACTOR) {
+            throw new IllegalArgumentException("Contractor party must have MAIN_CONTRACTOR role");
+        }
         this.status = ContractStatus.DRAFT;
     }
 
@@ -43,21 +56,71 @@ public final class ConstructionContract extends AbstractAggregateRoot<Constructi
             ContractParty contractor,
             ContractValue originalValue
     ) {
-        var contract = new ConstructionContract(ConstructionContractId.generate(), projectId, contractNumber, title, client, contractor, originalValue);
-        contract.raise(new ConstructionContractCreated(UUID.randomUUID(), Instant.now(), contract.id().value(), projectId, contractNumber));
+        var contract = new ConstructionContract(
+                ConstructionContractId.generate(), projectId, contractNumber,
+                title, client, contractor, originalValue
+        );
+        contract.raise(new ConstructionContractCreated(
+                UUID.randomUUID(), Instant.now(), contract.id().value(),
+                projectId, contractNumber
+        ));
         return contract;
     }
 
     public void activate() {
-        if (status != ContractStatus.DRAFT && status != ContractStatus.SUSPENDED) {
-            throw new IllegalStateException("Contract cannot be activated from " + status);
-        }
+        requireStatus(ContractStatus.DRAFT, ContractStatus.SUSPENDED);
         status = ContractStatus.ACTIVE;
-        raise(new ConstructionContractActivated(UUID.randomUUID(), Instant.now(), id().value(), projectId));
+        raise(new ConstructionContractActivated(
+                UUID.randomUUID(), Instant.now(), id().value(), projectId
+        ));
     }
 
+    public void suspend(String reason) {
+        requireStatus(ContractStatus.ACTIVE);
+        String normalizedReason = requireText(reason, "Suspension reason");
+        status = ContractStatus.SUSPENDED;
+        raise(new ConstructionContractSuspended(
+                UUID.randomUUID(), Instant.now(), id().value(), projectId, normalizedReason
+        ));
+    }
+
+    public void terminate(String reason) {
+        requireStatus(ContractStatus.ACTIVE, ContractStatus.SUSPENDED);
+        String normalizedReason = requireText(reason, "Termination reason");
+        status = ContractStatus.TERMINATED;
+        raise(new ConstructionContractTerminated(
+                UUID.randomUUID(), Instant.now(), id().value(), projectId, normalizedReason
+        ));
+    }
+
+    /**
+     * Closes a contract after its execution/closeout obligations have been
+     * discharged. This state transition is not a payment-settlement signal.
+     */
     public void close() {
+        requireStatus(ContractStatus.ACTIVE, ContractStatus.SUSPENDED);
         status = ContractStatus.CLOSED;
+        raise(new ConstructionContractClosed(
+                UUID.randomUUID(), Instant.now(), id().value(), projectId
+        ));
+    }
+
+    private void requireStatus(ContractStatus... allowed) {
+        for (ContractStatus candidate : allowed) {
+            if (status == candidate) {
+                return;
+            }
+        }
+        throw new IllegalStateException("Contract cannot transition from " + status);
+    }
+
+    private static String requireText(String value, String field) {
+        Objects.requireNonNull(value, field + " cannot be null");
+        String normalized = value.trim();
+        if (normalized.isEmpty()) {
+            throw new IllegalArgumentException(field + " cannot be blank");
+        }
+        return normalized;
     }
 
     public UUID projectId() { return projectId; }
