@@ -21,6 +21,11 @@ import java.time.Instant;
 import java.util.Currency;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -87,6 +92,40 @@ class PgVariationProposalStoreIntegrationTest {
         assertEquals(2, runner.inTransaction(context -> context.variationProposals()
                 .findCurrent(tenant, changeOrderId).map(value -> value.orElseThrow().revisionNumber()))
                 .await().indefinitely());
+    }
+
+    @Test
+    void concurrentInitialRevisionAppendsHaveExactlyOneWinner() throws Exception {
+        String tenant = "variation-concurrent-" + UUID.randomUUID();
+        UUID changeOrderId = UUID.randomUUID();
+        VariationProposalRevision first = revision(changeOrderId, 1, null, "100.00");
+        VariationProposalRevision second = revision(changeOrderId, 1, null, "200.00");
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> a = executor.submit(() -> appendAfterBarrier(tenant, first, ready, start));
+            Future<Boolean> b = executor.submit(() -> appendAfterBarrier(tenant, second, ready, start));
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            assertNotEquals(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+        assertEquals(1L, count("SELECT count(*) FROM construction_variation_proposal_revision WHERE tenant_id=$1 AND change_order_id=$2",
+                tenant, changeOrderId));
+        assertEquals(1L, count("SELECT count(*) FROM construction_outbox_event WHERE tenant_id=$1 AND aggregate_id=$2 AND event_type='VariationProposalRevisionAppended'",
+                tenant, changeOrderId));
+    }
+
+    private boolean appendAfterBarrier(String tenant, VariationProposalRevision revision,
+                                       CountDownLatch ready, CountDownLatch start) throws InterruptedException {
+        ready.countDown();
+        if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting for concurrent start");
+        return runner.inTransaction(context -> context.variationProposals()
+                .appendRevision(tenant, revision, null, "concurrent-" + revision.revisionId()))
+                .await().indefinitely();
     }
 
     @Test
