@@ -109,3 +109,17 @@ Migration `V20261225_01__construction_variation_proposal_history.sql` introduces
 - Foreign keys use tenant and aggregate identifiers together to prevent cross-tenant references. No foreign key is guessed for the existing ChangeOrder table because its authoritative physical persistence mapping has not been verified.
 
 The schema is a persistence foundation, not a claim that the PostgreSQL adapter is complete. Adapter writes must use the caller-owned transaction, lock the head row for revision compare-and-set, verify idempotency fingerprints before treating a retry as successful, validate the current revision before decisions, and insert corresponding outbox events on the same connection. The migration does not create an alternate outbox or command transaction mechanism. Do not deploy it until the adapter and migration execution plan are reviewed together.
+
+## Transaction-bound PostgreSQL adapter (M05.3.5)
+
+The adapter milestone adds `PgVariationProposalStore`, exposed from `TransactionalCommandContext.variationProposals()`. It uses only the caller-owned `SqlConnection`; no pool connection or nested transaction is acquired.
+
+- Revision append creates/locks the tenant + Change Order head row, checks the expected revision ID and next revision number, inserts the immutable header and lines, compare-and-sets the head, and inserts `VariationProposalRevisionAppended` into the existing outbox in the same transaction.
+- Decision recording locks the proposal head while verifying that the requested revision is still current, checks line amount and currency semantics, inserts the reviewer decision, and appends `VariationLineDecisionRecorded` to that same outbox.
+- Both writes calculate a SHA-256 request fingerprint and treat an identical idempotency-key retry as success without duplicate rows/events; a key reused for a different payload returns false.
+- Reads are tenant-scoped and reconstruct immutable revisions from header and line rows.
+- PostgreSQL integration tests cover tenant isolation, retry behavior, revision compare-and-set, decision persistence, outbox insertion, and transaction rollback.
+
+The adapter intentionally does not load or authorize the ChangeOrder aggregate. Application commands must load the aggregate, enforce its DRAFT/SUBMITTED/UNDER_REVIEW lifecycle rules and reviewer authorization, then call the store through the same transaction context. Budget commitments remain a separate command owned by `numou-budget`.
+
+The integration suite requires the repository's PostgreSQL migration bundle and Docker/Dev Services (or a configured migrated PostgreSQL instance). It has not been executed in this implementation session; compilation and runtime compatibility remain to be verified in CI.
