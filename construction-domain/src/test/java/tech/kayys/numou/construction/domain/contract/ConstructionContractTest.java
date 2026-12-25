@@ -16,6 +16,27 @@ class ConstructionContractTest {
     }
 
     @Test
+    void reconstitutesPersistedContractWithoutRaisingCreationEvent() {
+        var id = ConstructionContractId.generate();
+        var projectId = UUID.randomUUID();
+        var client = new ContractParty(UUID.randomUUID(), "Owner", ContractPartyRole.CLIENT);
+        var contractor = new ContractParty(UUID.randomUUID(), "Builder", ContractPartyRole.MAIN_CONTRACTOR);
+        var value = new ContractValue(new BigDecimal("125000.00"), Currency.getInstance("IDR"));
+
+        var restored = ConstructionContract.reconstitute(id, projectId, "CTR-RESTORED",
+                "Restored contract", client, contractor, value, ContractStatus.SUSPENDED);
+
+        assertThat(restored.id()).isEqualTo(id);
+        assertThat(restored.projectId()).isEqualTo(projectId);
+        assertThat(restored.originalValue()).isEqualTo(value);
+        assertThat(restored.status()).isEqualTo(ContractStatus.SUSPENDED);
+        assertThat(restored.pullDomainEvents()).isEmpty();
+        restored.activate();
+        assertThat(restored.status()).isEqualTo(ContractStatus.ACTIVE);
+        assertThat(restored.pullDomainEvents()).hasSize(1);
+    }
+
+    @Test
     void shouldCreateAndActivateContract() {
         var contract = draftContract();
         assertThat(contract.status()).isEqualTo(ContractStatus.DRAFT);
