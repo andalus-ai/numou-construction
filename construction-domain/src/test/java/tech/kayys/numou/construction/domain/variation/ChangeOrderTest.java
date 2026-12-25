@@ -19,6 +19,24 @@ class ChangeOrderTest {
         assertThat(changeOrder.status()).isEqualTo(ChangeOrderStatus.UNDER_REVIEW);
         changeOrder.approve();
         assertThat(changeOrder.status()).isEqualTo(ChangeOrderStatus.APPROVED);
+        // Approval authorizes the variation but does not yet make it effective.
+        assertThat(changeOrder.status()).isNotEqualTo(ChangeOrderStatus.APPLIED);
+        changeOrder.apply();
+        assertThat(changeOrder.status()).isEqualTo(ChangeOrderStatus.APPLIED);
+    }
+
+    @Test
+    void shouldApplyOnlyApprovedVariationsAndOnlyOnce() {
+        var changeOrder = createChangeOrder();
+        assertThatThrownBy(changeOrder::apply).isInstanceOf(IllegalStateException.class);
+        changeOrder.submit();
+        assertThatThrownBy(changeOrder::apply).isInstanceOf(IllegalStateException.class);
+        changeOrder.approve();
+        changeOrder.apply();
+        assertThat(changeOrder.status()).isEqualTo(ChangeOrderStatus.APPLIED);
+        assertThatThrownBy(changeOrder::apply).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> changeOrder.cancel("No longer required"))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
