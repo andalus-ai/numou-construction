@@ -99,6 +99,7 @@ public final class PgVariationProposalStore implements VariationProposalStore {
                AND l.revision_id = h.current_revision_id
              WHERE h.tenant_id = $1 AND h.change_order_id = $2
                AND h.current_revision_id = $3 AND l.line_id = $4
+             FOR UPDATE OF h
             """;
     private static final String INSERT_DECISION = """
             INSERT INTO construction_variation_line_decision
