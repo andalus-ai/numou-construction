@@ -69,3 +69,16 @@ The port must not be treated as a reservation. A successful evaluation can becom
 - Existing `ChangeOrderItem.create(...)` callers remain source-compatible but create legacy unpriced items. They can use the deprecated numeric calculation for transition purposes, but cannot be passed to a budget adapter as a currency-aware amount.
 - The currency-aware factory is additive. Persistence adapters and mappers must be updated before making the new fields mandatory in stored records.
 - This milestone does not yet implement partial approval, revised proposal versioning, or commitment creation. An approved proposal must not be edited in place; a revised proposal needs a new version/decision history and an explicit supersession relationship before that lifecycle is added.
+
+## Proposal revisions and line-level decisions (M05.3.2)
+
+The domain now provides immutable proposal snapshots and line-level decision records:
+
+- `VariationProposalRevision` captures a numbered, immutable snapshot of proposal lines. A revision after the initial proposal must identify the exact revision it supersedes.
+- `VariationProposalLine` snapshots the source change-order item reference, proposed amount, currency, and description. A revision is single-currency; cross-currency aggregation is not implicit.
+- `VariationLineApproval` records a decision against a specific revision and line. Full approval must equal the proposed amount; partial approval must be positive and lower than the proposed amount; rejection must approve zero. Partial approval and rejection require reasons.
+- Decisions retain the revision identifier so a later proposal revision cannot rewrite the historical decision.
+
+These are immutable domain contracts, not yet a complete application workflow. The application layer must persist revisions and decisions transactionally, enforce one active/superseding revision under concurrency, authorize reviewers, and publish decisions through the established outbox. The existing ChangeOrder aggregate lifecycle is not yet wired to these records; do not infer that creating a revision or line decision changes the aggregate status, contract baseline, or budget.
+
+A revised proposal is a new snapshot, not an update to an approved revision. Any policy allowing resubmission after rejection or superseding an approved proposal must be explicit and auditable. Budget commitment creation remains a separate command owned by `numou-budget`.
