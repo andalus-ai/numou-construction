@@ -126,6 +126,22 @@ This is the intended ownership model. The current Maven graph must be checked ag
 
 **Exit:** no duplicate Money/ledger/payment implementation; end-to-end contract tests with Finance.
 
+### M4.1 — Construction variation application hardening
+
+- [x] Distinguish variation approval from application and bind each change order to its construction contract (M05.1–M05.2).
+- [x] Capture immutable, currency-checked variation valuation snapshots (M05.3).
+- [x] Define the trusted-context application command and atomic workflow SPI boundary (M05.4).
+- [x] Add tenant-scoped effective contract value, immutable valuation and item-reference PostgreSQL tables (M05.5 persistence foundation).
+- [x] Add transaction-bound PostgreSQL balance initialization and compare-and-set valuation persistence primitives.
+- [ ] Persist and load canonical ConstructionContract, ChangeOrder and ChangeOrderItem aggregates in PostgreSQL.
+- [ ] Wire the variation operations factory into TransactionalCommandContext and PgTransactionalCommandRunner.
+- [ ] Implement one transaction for lifecycle validation, balance CAS, valuation/items, applied-state transition, idempotency completion and outbox append.
+- [ ] Add and execute PostgreSQL tests for duplicate/concurrent application, tenant/project/contract mismatch, rollback, and outbox failure.
+
+**M05.5 status:** additive valuation-ledger schema and transaction-bound SQL primitives are implemented. This is not yet an end-to-end workflow: canonical contract/change-order/item persistence and transaction-context wiring remain open. Do not enable the application handler in a production profile until those items and integration tests pass.
+
+**Exit:** exactly-once effective contract revision under concurrency, immutable valuation history, and atomic outbox/idempotency behavior with tenant isolation.
+
 ### M5 — Field operations and ecosystem interoperability
 
 - [ ] Integrate documents/evidence, workforce, supply chain, asset/equipment and project scheduling through public contracts.
