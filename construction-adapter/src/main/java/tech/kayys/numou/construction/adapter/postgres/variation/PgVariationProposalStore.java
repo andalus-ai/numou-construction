@@ -226,7 +226,13 @@ public final class PgVariationProposalStore implements VariationProposalStore {
                                 Row line = lines.iterator().next();
                                 BigDecimal proposed = line.getBigDecimal("proposed_amount");
                                 String currency = line.getString("currency_code").trim();
-                                if (decision.approvedAmount().compareTo(proposed) > 0
+                                boolean invalidOutcome = switch (decision.outcome()) {
+                                    case APPROVED -> decision.approvedAmount().compareTo(proposed) != 0;
+                                    case PARTIALLY_APPROVED -> decision.approvedAmount().signum() <= 0
+                                            || decision.approvedAmount().compareTo(proposed) >= 0;
+                                    case REJECTED -> decision.approvedAmount().signum() != 0;
+                                };
+                                if (invalidOutcome || decision.approvedAmount().compareTo(proposed) > 0
                                         || !currency.equals(decision.currency().getCurrencyCode())) {
                                     return Uni.createFrom().item(false);
                                 }
