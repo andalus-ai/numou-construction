@@ -48,3 +48,15 @@ Before wiring numou-budget, define and version:
 - tenant/actor context propagation and audit requirements.
 
 No cross-service shared tables or direct persistence coupling are permitted.
+## Construction budget-control SPI
+
+The Construction SPI now exposes a narrow `BudgetControlPort` with immutable request/decision contracts. It supports a non-mutating availability evaluation only. The request carries project/change-order references, an opaque budget reference, account/dimension selectors, fiscal period, proposed impact as shared `Money`, and idempotency/correlation identifiers. Tenant and actor identity must be resolved from trusted runtime context by the adapter; callers cannot override them in the request.
+
+This is intentionally not yet a Budget adapter. The current `numou-budget` application has availability checks and commitment services, but the cross-capability contract still needs alignment on:
+- how a construction budget reference maps to `BudgetId` and account/dimension/period selectors;
+- whether variation approval first performs a check, creates a pre-encumbrance, or creates a hard commitment;
+- the canonical commitment reference and idempotency semantics;
+- whether budget decisions include a version/snapshot reference suitable for audit;
+- how WARN decisions are handled by tenant policy.
+
+The port must not be treated as a reservation. A successful evaluation can become stale immediately; any later reservation/commitment must be a distinct idempotent command owned by `numou-budget`.
