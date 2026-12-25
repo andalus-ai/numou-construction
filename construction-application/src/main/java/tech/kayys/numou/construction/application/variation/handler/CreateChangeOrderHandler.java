@@ -19,7 +19,7 @@ public final class CreateChangeOrderHandler implements CommandHandler<CreateChan
 
     @Override
     public Uni<ChangeOrder> handle(CreateChangeOrderCommand command) {
-        var co = ChangeOrder.create(command.projectId(), command.orderNumber(), command.title(), command.type(), command.reason());
+        var co = ChangeOrder.create(command.projectId(), command.contractId(), command.orderNumber(), command.title(), command.type(), command.reason());
         return Uni.createFrom()
                 .completionStage(repository.save(co))
                 .call(saved -> eventPublisher.publish(saved.pullDomainEvents()));
