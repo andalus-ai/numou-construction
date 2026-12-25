@@ -12,6 +12,7 @@ import tech.kayys.numou.construction.domain.contract.ContractValue;
 import tech.kayys.numou.construction.domain.variation.ContractVariationValuationSnapshot;
 import tech.kayys.numou.construction.spi.outbox.TransactionalOutboxEvent;
 import tech.kayys.numou.construction.spi.variation.VariationProposalStore;
+import tech.kayys.numou.construction.spi.variation.ChangeOrderCommandAccess;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -40,6 +41,15 @@ public interface TransactionalCommandContext {
 
     /** Tenant-scoped variation proposal persistence bound to this command transaction. */
     VariationProposalStore variationProposals();
+
+    /**
+     * ChangeOrder aggregate loading and authorization bound to this transaction.
+     * The default fails closed until an adapter supplies a transaction-aware implementation.
+     */
+    default ChangeOrderCommandAccess changeOrders() {
+        throw new UnsupportedOperationException(
+                "Transaction-bound ChangeOrder access is not implemented by this adapter");
+    }
 
     /**
      * Transaction-bound consultancy writes. Adapters must use this context's
