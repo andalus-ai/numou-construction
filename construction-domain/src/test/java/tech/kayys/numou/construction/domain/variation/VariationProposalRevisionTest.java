@@ -2,7 +2,6 @@ package tech.kayys.numou.construction.domain.variation;
 
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.Currency;
 import java.util.List;
 import java.util.UUID;
@@ -14,11 +13,20 @@ class VariationProposalRevisionTest {
                 Currency.getInstance("IDR"), "Additional excavation");
     }
 
+    private ChangeOrder underReview() {
+        var order = ChangeOrder.create(UUID.randomUUID(), UUID.randomUUID(), "CO-1",
+                "Additional excavation", ChangeOrderType.VARIATION, "Site condition");
+        order.submit();
+        order.startReview();
+        return order;
+    }
+
     @Test
     void shouldCreateImmutableSequentialProposalRevisions() {
+        var order = underReview();
         var firstLine = line(new BigDecimal("1000"));
-        var first = VariationProposalRevision.initial(UUID.randomUUID(), List.of(firstLine));
-        var second = VariationProposalRevision.revise(first, List.of(line(new BigDecimal("900"))));
+        var first = VariationProposalRevision.initial(order, List.of(firstLine));
+        var second = VariationProposalRevision.revise(order, first, List.of(line(new BigDecimal("900"))));
 
         assertThat(first.revisionNumber()).isEqualTo(1);
         assertThat(second.revisionNumber()).isEqualTo(2);
@@ -30,60 +38,78 @@ class VariationProposalRevisionTest {
 
     @Test
     void shouldRejectMixedCurrencyAndInvalidRevisionLineage() {
-        var id = UUID.randomUUID();
+        var order = underReview();
         var mixed = List.of(line(BigDecimal.ONE),
                 new VariationProposalLine(UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN,
                         Currency.getInstance("USD"), "Different currency"));
-        assertThatThrownBy(() -> VariationProposalRevision.initial(id, mixed))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new VariationProposalRevision(UUID.randomUUID(), id, 2, null,
-                List.of(line(BigDecimal.ONE)), Instant.now()))
+        assertThatThrownBy(() -> VariationProposalRevision.initial(order, mixed))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void shouldSupportFullPartialAndRejectedLineDecisions() {
-        var line = line(new BigDecimal("1000"));
-        var revision = VariationProposalRevision.initial(UUID.randomUUID(), List.of(line));
+    void shouldRejectRevisionAfterDecisionOrForAnotherChangeOrder() {
+        var order = underReview();
+        var revision = VariationProposalRevision.initial(order, List.of(line(BigDecimal.TEN)));
+        order.approve();
+        assertThatThrownBy(() -> VariationProposalRevision.revise(order, revision, List.of(line(BigDecimal.ONE))))
+                .isInstanceOf(IllegalStateException.class);
 
-        var full = VariationLineApproval.decide(revision, line,
+        var other = underReview();
+        assertThatThrownBy(() -> VariationProposalRevision.revise(other, revision, List.of(line(BigDecimal.ONE))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldSupportFullPartialAndRejectedLineDecisionsOnlyDuringReview() {
+        var order = underReview();
+        var line = line(new BigDecimal("1000"));
+        var revision = VariationProposalRevision.initial(order, List.of(line));
+
+        var full = VariationLineApproval.decide(order, revision, line,
                 VariationLineApproval.Outcome.APPROVED, new BigDecimal("1000"), null);
-        var partial = VariationLineApproval.decide(revision, line,
+        var partial = VariationLineApproval.decide(order, revision, line,
                 VariationLineApproval.Outcome.PARTIALLY_APPROVED, new BigDecimal("600"), "Scope reduced");
-        var rejected = VariationLineApproval.decide(revision, line,
+        var rejected = VariationLineApproval.decide(order, revision, line,
                 VariationLineApproval.Outcome.REJECTED, BigDecimal.ZERO, "Insufficient evidence");
 
         assertThat(full.approvedAmount()).isEqualByComparingTo("1000");
         assertThat(partial.approvedAmount()).isEqualByComparingTo("600");
         assertThat(rejected.approvedAmount()).isEqualByComparingTo("0");
         assertThat(partial.revisionId()).isEqualTo(revision.revisionId());
+
+        order.approve();
+        assertThatThrownBy(() -> VariationLineApproval.decide(order, revision, line,
+                VariationLineApproval.Outcome.APPROVED, new BigDecimal("1000"), null))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void shouldRejectDecisionsThatExceedOrMisstateProposalAmount() {
+        var order = underReview();
         var line = line(new BigDecimal("1000"));
-        var revision = VariationProposalRevision.initial(UUID.randomUUID(), List.of(line));
+        var revision = VariationProposalRevision.initial(order, List.of(line));
 
-        assertThatThrownBy(() -> VariationLineApproval.decide(revision, line,
+        assertThatThrownBy(() -> VariationLineApproval.decide(order, revision, line,
                 VariationLineApproval.Outcome.APPROVED, new BigDecimal("900"), null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> VariationLineApproval.decide(revision, line,
+        assertThatThrownBy(() -> VariationLineApproval.decide(order, revision, line,
                 VariationLineApproval.Outcome.PARTIALLY_APPROVED, new BigDecimal("1000"), "No reduction"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> VariationLineApproval.decide(revision, line,
+        assertThatThrownBy(() -> VariationLineApproval.decide(order, revision, line,
                 VariationLineApproval.Outcome.REJECTED, BigDecimal.ONE, "Rejected"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void shouldRequireDecisionReasonsForPartialApprovalAndRejection() {
+        var order = underReview();
         var line = line(new BigDecimal("1000"));
-        var revision = VariationProposalRevision.initial(UUID.randomUUID(), List.of(line));
+        var revision = VariationProposalRevision.initial(order, List.of(line));
 
-        assertThatThrownBy(() -> VariationLineApproval.decide(revision, line,
+        assertThatThrownBy(() -> VariationLineApproval.decide(order, revision, line,
                 VariationLineApproval.Outcome.PARTIALLY_APPROVED, new BigDecimal("500"), " "))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> VariationLineApproval.decide(revision, line,
+        assertThatThrownBy(() -> VariationLineApproval.decide(order, revision, line,
                 VariationLineApproval.Outcome.REJECTED, BigDecimal.ZERO, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
