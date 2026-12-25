@@ -66,3 +66,27 @@ The Document README describes a split reactor and states that its adapter remain
 - Only after that fixture passes, expand CI from Maven model validation to full compile, hermetic tests, and provisioned PostgreSQL integration tests.
 
 **Do not interpret BOM entries as proof of artifact existence or publication.**
+
+
+## Project ownership reconciliation — 2026-12-25
+
+This section updates the historical Project-repository availability observation above. It preserves the December 9 audit as historical evidence and does not claim artifact publication.
+
+The current `andalus-ai/numou-project` default branch contains a Maven reactor with `project-domain`, `project-application`, `project-spi` and `project-adapter` modules. The root artifact is `numou-project`. Its README is a placeholder. Its root POM inherits `tech.kayys.numou:numou-framework:0.1.0-SNAPSHOT` through `../core/framework/pom.xml`. This proves source/POM presence only, not artifact publication, external consumer resolution, API completeness or runtime readiness.
+
+Ownership is now clarified:
+
+- **Project:** neutral project lifecycle, generic work/task/WBS, phases, milestones, dependencies, scheduling, portfolio, generic resource assignments, risk/governance and reporting contracts.
+- **Construction:** BOQ, quantity surveying, measurement evidence, site execution, construction contracts, variations, claims, progress certification, retention, construction quality/HSE and handover.
+- **IT:** software/IT delivery and ITSM, including backlogs, sprints, releases, deployments, incidents, problems, service requests and change management.
+- **Canonical shared owners:** Finance, Document, Workforce, Asset, Identity and Security.
+
+Construction consumes Project public contracts; Project must never depend on Construction. Construction-specific WBS, evidence and commercial invariants remain in Construction.
+
+### Required follow-up
+
+1. Re-audit each Project coordinate declared by Construction against current Project module POMs.
+2. Compare Java packages, aggregates, handlers, ports, adapters, migrations, events and tests; classify each as Project, Construction, IT, another canonical owner or duplicate.
+3. Verify parent-POM availability and dependency resolution in a clean external Maven consumer.
+4. Do not remove or replace Construction code until call sites, persisted data and migration/compatibility implications are understood.
+5. Keep source presence and artifact publication as separate release gates.
