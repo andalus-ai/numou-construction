@@ -22,7 +22,7 @@ Construction must not persist a second authoritative budget or silently increase
 A future application-level approval workflow should coordinate the following explicitly:
 1. Construction validates the variation against its contract, BOQ, scope, evidence, and approval authority.
 2. Construction publishes a versioned variation decision containing stable project/contract/change-order identifiers and the proposed financial impact.
-3. The integration layer asks numou-budget to evaluate or record the relevant budget revision/commitment according to the tenant's configured policy.
+3. The integration layer asks numou-budget to evaluate budget availability through the new read-only Construction SPI. Creating a reservation, commitment, or budget revision is a separate future command owned by numou-budget.
 4. The construction decision and budget decision are correlated through an idempotent workflow. A budget rejection must not be represented as a successful budget update.
 5. Finance receives the resulting approved commercial obligation through its own contract when invoicing or settlement becomes appropriate.
 
