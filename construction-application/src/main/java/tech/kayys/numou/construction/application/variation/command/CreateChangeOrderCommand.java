@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public record CreateChangeOrderCommand(
         UUID projectId,
+        UUID contractId,
         String orderNumber,
         String title,
         ChangeOrderType type,

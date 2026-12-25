@@ -5,6 +5,7 @@ public enum ChangeOrderStatus {
     SUBMITTED,
     UNDER_REVIEW,
     APPROVED,
+    APPLIED,
     REJECTED,
     CANCELLED
 }

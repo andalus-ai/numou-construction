@@ -10,6 +10,7 @@ public record ChangeOrderCreated(
         Instant occurredAt,
         UUID changeOrderId,
         UUID projectId,
+        UUID contractId,
         String orderNumber,
         ChangeOrderType type
 ) implements DomainEvent {
