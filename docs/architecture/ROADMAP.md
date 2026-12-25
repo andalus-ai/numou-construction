@@ -34,6 +34,12 @@ This is not a greenfield rewrite. Preserve existing BOQ revisioning, consultancy
 - [x] Construction BOM is included in the five-module root reactor.
 - [x] Direct cross-repository Maven coordinates and source evidence are inventoried in [CROSS-REPOSITORY-DEPENDENCY-MATRIX.md](CROSS-REPOSITORY-DEPENDENCY-MATRIX.md).
 - [x] Maven model workflow bootstraps the shared parent from the Numou Core source checkout and validates the reactor model.
+1. **No root README or repository-local agent guidance was present** in the inspected root tree; this PR adds both.
+2. **Shared Maven parent adopted, external resolution still pending.** The root POM now inherits from `tech.kayys.numou:numou-parent:0.1.0-SNAPSHOT` with an empty `relativePath`. CI bootstraps this parent from the Numou Core source checkout; GitHub Packages consumer resolution is not yet proven.
+3. **Capability BOM identity and reactor membership corrected.** The copied platform BOM is now `numou-construction-bom`, limited to Construction artifacts and direct dependencies, and included in the root reactor. Its full transitive/public-contract inventory remains a follow-up.
+4. **Repository CI added for Maven model validation.** The workflow validates the parent/BOM coordinates and complete reactor model. It does not yet compile modules, run unit tests, run PostgreSQL integration tests, or publish packages.
+5. **Release publication remains unverified.** Numou Core declares GitHub Packages distribution, but no GitHub Release or external package-consumer resolution was verified during this audit. Do not equate local CI bootstrap with package publication.
+6. Existing technical runbooks, migrations, static checks and PostgreSQL integration scripts remain the verification baseline; preserve them and link them from the root documentation.
 
 ### M0 remaining blockers
 
@@ -76,6 +82,12 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [ ] Verify published shared parent/BOM and all direct capability artifacts in a clean external consumer.
 - [ ] Resolve Project, Quantity and Scope source/publication blockers.
 - [ ] Compile all modules and run hermetic tests in CI.
+- [x] Give the Construction BOM a unique artifactId and include it in the root reactor.
+- [x] Adopt the canonical Numou shared parent coordinate with no workspace-relative parent path.
+- [x] Add CI for shared-parent bootstrap and Maven model/reactor validation.
+- [ ] Verify clean build against published shared Maven artifacts from a clean consumer.
+- [ ] Inventory every cross-capability dependency and consumer contract.
+- [ ] Extend CI to compilation, hermetic unit tests and opt-in PostgreSQL integration.
 
 **Exit:** reproducible clean consumer build, complete dependency inventory, and documented pre-existing failures. M0 is not fully exited until the unchecked items pass.
 
@@ -159,11 +171,11 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [x] Add tenant-scoped effective contract value, immutable valuation and item-reference PostgreSQL tables (M05.5 persistence foundation).
 - [x] Add transaction-bound PostgreSQL balance initialization and compare-and-set valuation persistence primitives.
 - [ ] Persist and load canonical ConstructionContract, ChangeOrder and ChangeOrderItem aggregates in PostgreSQL.
-- [ ] Wire the variation operations factory into TransactionalCommandContext and PgTransactionalCommandRunner.
+- [x] Wire the optional variation operations factory into TransactionalCommandContext and PgTransactionalCommandRunner (M05.6; fail-closed when not configured).
 - [ ] Implement one transaction for lifecycle validation, balance CAS, valuation/items, applied-state transition, idempotency completion and outbox append.
 - [ ] Add and execute PostgreSQL tests for duplicate/concurrent application, tenant/project/contract mismatch, rollback, and outbox failure.
 
-**M05.5 status:** additive valuation-ledger schema and transaction-bound SQL primitives are implemented. This is not yet an end-to-end workflow: canonical contract/change-order/item persistence and transaction-context wiring remain open. Do not enable the application handler in a production profile until those items and integration tests pass.
+**M05.6 status:** additive valuation-ledger schema, transaction-bound SQL primitives, and optional transaction-context wiring are implemented. The factory uses the command's existing `SqlConnection`; deployments without it fail closed. This is still not an end-to-end workflow: canonical contract/change-order/item persistence, lifecycle orchestration, and PostgreSQL integration tests remain open. Do not enable the application handler in a production profile until those items and tests pass. See [M05.6](M05.6-TRANSACTION-CONTEXT-WIRING.md).
 
 **Exit:** exactly-once effective contract revision under concurrency, immutable valuation history, and atomic outbox/idempotency behavior with tenant isolation.
 
@@ -205,6 +217,7 @@ Every milestone that changes behavior must preserve:
 Numou Core owns the shared `tech.kayys.numou:numou-parent` and platform `numou-bom`. Construction owns `numou-construction-bom`, which manages only Construction artifacts and direct Numou dependencies. The Maven model workflow checks out Core source and installs the parent into the runner's local Maven cache; this is deliberately not represented as proof of GitHub Packages publication or consumer resolution.
 
 Before full CI or publication is enabled:
+Numou Core's [Maven extraction strategy](https://github.com/andalus-ai/numu/blob/main/docs/architecture/MAVEN-REPOSITORY-EXTRACTION-STRATEGY.md) defines the shared `tech.kayys.numou:numou-parent` and `numou-bom` artifacts. Construction has adopted the parent coordinate and added source-bootstrap model validation. External artifact resolution remains a release gate until the parent, platform BOM and all direct dependencies are published and resolved by a clean consumer with read credentials.
 
 1. Publish the shared parent, platform BOM, and Foundation artifacts with immutable release coordinates.
 2. Publish Project, Quantity, and Scope contracts or revise the declared ownership/dependency graph.

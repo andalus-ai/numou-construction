@@ -8,6 +8,8 @@ import tech.kayys.numou.construction.domain.consultancy.ConsultancyDeliverableId
 import tech.kayys.numou.construction.domain.consultancy.ConsultancyDeliverableHistoryEntry;
 import tech.kayys.numou.construction.domain.boq.BoqCalculationPolicy;
 import tech.kayys.numou.construction.domain.boq.BoqRevisionSnapshot;
+import tech.kayys.numou.construction.domain.contract.ContractValue;
+import tech.kayys.numou.construction.domain.variation.ContractVariationValuationSnapshot;
 import tech.kayys.numou.construction.spi.outbox.TransactionalOutboxEvent;
 import tech.kayys.numou.construction.spi.variation.VariationProposalStore;
 
@@ -47,6 +49,24 @@ public interface TransactionalCommandContext {
     default ConsultancyOperations consultancy() {
         throw new UnsupportedOperationException(
                 "Transactional consultancy operations are not implemented by this adapter");
+    }
+
+    /**
+     * Transaction-bound variation ledger primitives. This is deliberately not a
+     * complete aggregate workflow: callers must load/authorize aggregates and
+     * append the outbox event in this same command transaction.
+     */
+    default VariationApplicationOperations variationApplications() {
+        throw new UnsupportedOperationException(
+                "Transactional variation application operations are not implemented by this adapter");
+    }
+
+    interface VariationApplicationOperations {
+        Uni<Void> initializeBalance(String tenantId, UUID projectId, UUID contractId,
+                                    ContractValue originalValue);
+        Uni<Void> appendAppliedValuation(String tenantId, UUID projectId, UUID contractId,
+                                         UUID actorId, long expectedContractRevision,
+                                         ContractVariationValuationSnapshot snapshot);
     }
 
     interface ConsultancyOperations {

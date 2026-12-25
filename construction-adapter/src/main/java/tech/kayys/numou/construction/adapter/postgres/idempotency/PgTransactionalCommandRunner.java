@@ -24,18 +24,27 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
     private final PgPool pool;
     private final PgBoqRevisionOperationsFactory boqOperationsFactory;
     private final PgConsultancyOperationsFactory consultancyOperationsFactory;
+    private final PgVariationApplicationOperationsFactory variationApplicationOperationsFactory;
 
     public PgTransactionalCommandRunner(PgPool pool,
                                         PgBoqRevisionOperationsFactory boqOperationsFactory) {
-        this(pool, boqOperationsFactory, new DefaultPgConsultancyOperationsFactory());
+        this(pool, boqOperationsFactory, new DefaultPgConsultancyOperationsFactory(), null);
     }
 
     public PgTransactionalCommandRunner(PgPool pool,
                                         PgBoqRevisionOperationsFactory boqOperationsFactory,
                                         PgConsultancyOperationsFactory consultancyOperationsFactory) {
+        this(pool, boqOperationsFactory, consultancyOperationsFactory, null);
+    }
+
+    public PgTransactionalCommandRunner(PgPool pool,
+                                        PgBoqRevisionOperationsFactory boqOperationsFactory,
+                                        PgConsultancyOperationsFactory consultancyOperationsFactory,
+                                        PgVariationApplicationOperationsFactory variationApplicationOperationsFactory) {
         this.pool = Objects.requireNonNull(pool, "pool");
         this.boqOperationsFactory = Objects.requireNonNull(boqOperationsFactory, "boqOperationsFactory");
         this.consultancyOperationsFactory = consultancyOperationsFactory;
+        this.variationApplicationOperationsFactory = variationApplicationOperationsFactory;
     }
 
     @Override
@@ -46,7 +55,9 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
                     connection,
                     boqOperationsFactory.create(connection),
                     consultancyOperationsFactory == null
-                            ? null : consultancyOperationsFactory.create(connection));
+                            ? null : consultancyOperationsFactory.create(connection),
+                    variationApplicationOperationsFactory == null
+                            ? null : variationApplicationOperationsFactory.create(connection));
             Uni<T> result = work.apply(context);
             if (result == null) {
                 return Uni.createFrom().failure(

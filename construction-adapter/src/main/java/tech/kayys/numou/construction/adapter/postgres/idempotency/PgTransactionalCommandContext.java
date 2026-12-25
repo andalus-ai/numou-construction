@@ -53,6 +53,7 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
     private final BoqRevisionOperations boqRevisionOperations;
     private final ConsultancyOperations consultancyOperations;
     private final VariationProposalStore variationProposalStore;
+    private final VariationApplicationOperations variationApplicationOperations;
 
     public PgTransactionalCommandContext(SqlConnection connection,
                                          BoqRevisionOperations boqRevisionOperations) {
@@ -62,10 +63,18 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
     public PgTransactionalCommandContext(SqlConnection connection,
                                          BoqRevisionOperations boqRevisionOperations,
                                          ConsultancyOperations consultancyOperations) {
+        this(connection, boqRevisionOperations, consultancyOperations, null);
+    }
+
+    public PgTransactionalCommandContext(SqlConnection connection,
+                                         BoqRevisionOperations boqRevisionOperations,
+                                         ConsultancyOperations consultancyOperations,
+                                         VariationApplicationOperations variationApplicationOperations) {
         this.connection = Objects.requireNonNull(connection, "connection");
         this.boqRevisionOperations = Objects.requireNonNull(boqRevisionOperations, "boqRevisionOperations");
         this.consultancyOperations = consultancyOperations;
         this.variationProposalStore = new PgVariationProposalStore(connection);
+        this.variationApplicationOperations = variationApplicationOperations;
     }
 
     @Override
@@ -130,6 +139,11 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
     @Override
     public VariationProposalStore variationProposals() {
         return variationProposalStore;
+    public VariationApplicationOperations variationApplications() {
+        if (variationApplicationOperations == null) {
+            return TransactionalCommandContext.super.variationApplications();
+        }
+        return variationApplicationOperations;
     }
 
     @Override
