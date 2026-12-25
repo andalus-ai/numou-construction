@@ -9,7 +9,8 @@ public record ChangeOrderApplied(
         UUID eventId,
         Instant occurredAt,
         UUID changeOrderId,
-        UUID projectId
+        UUID projectId,
+        UUID contractId
 ) implements DomainEvent {
     @Override public String eventType() { return "construction.change-order-applied"; }
 }
