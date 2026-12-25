@@ -3,8 +3,8 @@ package tech.kayys.numou.construction.application.variation.handler;
 import io.smallrye.mutiny.Uni;
 import tech.kayys.numou.construction.application.variation.command.ApplyChangeOrderCommand;
 import tech.kayys.numou.construction.domain.variation.ContractVariationValuationSnapshot;
-import tech.kayys.numou.construction.spi.boq.BoqRevisionActorContext;
-import tech.kayys.numou.construction.spi.boq.BoqRevisionTenantContext;
+import tech.kayys.numou.construction.spi.variation.VariationApplicationActorContext;
+import tech.kayys.numou.construction.spi.variation.VariationApplicationTenantContext;
 import tech.kayys.numou.construction.spi.variation.ChangeOrderApplicationWorkflow;
 import tech.kayys.numou.foundation.application.command.CommandHandler;
 import java.time.Clock;
@@ -15,8 +15,8 @@ public final class ApplyChangeOrderHandler
         implements CommandHandler<ApplyChangeOrderCommand, ContractVariationValuationSnapshot> {
     private final ChangeOrderApplicationWorkflow workflow;
     private final Clock clock;
-    private final BoqRevisionActorContext actorContext;
-    private final BoqRevisionTenantContext tenantContext;
+    private final VariationApplicationActorContext actorContext;
+    private final VariationApplicationTenantContext tenantContext;
 
     public ApplyChangeOrderHandler(ChangeOrderApplicationWorkflow workflow, Clock clock,
             BoqRevisionActorContext actorContext, BoqRevisionTenantContext tenantContext) {
