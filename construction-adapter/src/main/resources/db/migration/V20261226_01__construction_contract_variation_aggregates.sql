@@ -10,8 +10,10 @@ CREATE TABLE construction_contract (
     title TEXT NOT NULL CHECK (length(btrim(title)) > 0),
     client_organization_ref_id UUID NOT NULL,
     client_name TEXT NOT NULL CHECK (length(btrim(client_name)) > 0),
+    client_role VARCHAR(24) NOT NULL CHECK (client_role = 'CLIENT'),
     contractor_organization_ref_id UUID NOT NULL,
     contractor_name TEXT NOT NULL CHECK (length(btrim(contractor_name)) > 0),
+    contractor_role VARCHAR(24) NOT NULL CHECK (contractor_role = 'MAIN_CONTRACTOR'),
     original_amount NUMERIC(24, 8) NOT NULL CHECK (original_amount >= 0),
     currency_code CHAR(3) NOT NULL CHECK (length(btrim(currency_code)) = 3),
     status VARCHAR(24) NOT NULL
