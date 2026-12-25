@@ -202,7 +202,8 @@ public final class PgVariationProposalStore implements VariationProposalStore {
                                                                                             ? null : revision.supersedesRevisionId().toString())
                                                                                     .put("lineCount", revision.lines().size()).encode(),
                                                                             revision.createdAt()).replaceWith(true)
-                                                                    : Uni.createFrom().item(false)));
+                                                                    : Uni.createFrom().failure(new IllegalStateException(
+                                                                            "Proposal head compare-and-set failed after revision insert"))));
                                         });
                             });
                 });
