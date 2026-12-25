@@ -36,15 +36,24 @@ public record VariationLineApproval(
     }
 
     public static VariationLineApproval decide(
-            VariationProposalRevision revision, VariationProposalLine line,
+            ChangeOrder changeOrder, VariationProposalRevision revision, VariationProposalLine line,
             Outcome outcome, BigDecimal approvedAmount, String reason) {
+        Objects.requireNonNull(changeOrder, "Change order cannot be null");
         Objects.requireNonNull(revision, "Revision cannot be null");
         Objects.requireNonNull(line, "Proposal line cannot be null");
+        changeOrder.assertProposalDecisionAllowed(revision.changeOrderId());
         if (!revision.lines().contains(line)) throw new IllegalArgumentException("Line does not belong to revision");
+        Objects.requireNonNull(approvedAmount, "Approved amount cannot be null");
         if (approvedAmount.compareTo(line.proposedAmount()) > 0) {
             throw new IllegalArgumentException("Approved amount cannot exceed proposed amount");
         }
         if (line.currency() == null) throw new IllegalArgumentException("Line currency is required");
+        if (outcome == Outcome.APPROVED && approvedAmount.compareTo(line.proposedAmount()) != 0) {
+            throw new IllegalArgumentException("Full approval must equal proposed amount");
+        }
+        if (outcome == Outcome.PARTIALLY_APPROVED && approvedAmount.compareTo(line.proposedAmount()) >= 0) {
+            throw new IllegalArgumentException("Partial approval must be less than proposed amount");
+        }
         return new VariationLineApproval(revision.revisionId(), line.lineId(), outcome,
                 approvedAmount, line.currency(), reason);
     }
