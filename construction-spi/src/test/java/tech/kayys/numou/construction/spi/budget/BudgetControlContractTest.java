@@ -3,6 +3,7 @@ package tech.kayys.numou.construction.spi.budget;
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.foundation.domain.valueobject.Money;
 import java.util.Map;
+import java.math.BigDecimal;
 import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 
@@ -13,7 +14,7 @@ class BudgetControlContractTest {
         dimensions.put("project", "capital-works");
         var request = new BudgetControlRequest(
                 UUID.randomUUID(), UUID.randomUUID(), "budget-ref-01", "CAPEX",
-                dimensions, 2027, 3, Money.of("IDR", "125000000"),
+                dimensions, 2027, 3, Money.of(new BigDecimal("125000000"), "IDR"),
                 "variation:co-001:v1", "correlation-001");
 
         dimensions.put("project", "mutated");
@@ -26,12 +27,12 @@ class BudgetControlContractTest {
     void shouldRejectInvalidPeriodAndNonPositiveImpact() {
         assertThatThrownBy(() -> new BudgetControlRequest(
                 UUID.randomUUID(), UUID.randomUUID(), "budget-ref", "CAPEX", Map.of(),
-                2027, 13, Money.of("IDR", "1"), "idem", "corr"))
+                2027, 13, Money.of(BigDecimal.ONE, "IDR"), "idem", "corr"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThatThrownBy(() -> new BudgetControlRequest(
                 UUID.randomUUID(), UUID.randomUUID(), "budget-ref", "CAPEX", Map.of(),
-                2027, 1, Money.of("IDR", "0"), "idem", "corr"))
+                2027, 1, Money.of(BigDecimal.ZERO, "IDR"), "idem", "corr"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -39,7 +40,7 @@ class BudgetControlContractTest {
     void shouldRequireSameCurrencyInDecision() {
         assertThatThrownBy(() -> new BudgetControlDecision(
                 BudgetControlDecision.Outcome.ALLOW,
-                Money.of("IDR", "100"), Money.of("USD", "100"), "v1", "available"))
+                Money.of(new BigDecimal("100"), "IDR"), Money.of(new BigDecimal("100"), "USD"), "v1", "available"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }
