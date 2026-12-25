@@ -19,7 +19,7 @@ public final class ApplyChangeOrderHandler
     private final VariationApplicationTenantContext tenantContext;
 
     public ApplyChangeOrderHandler(ChangeOrderApplicationWorkflow workflow, Clock clock,
-            BoqRevisionActorContext actorContext, BoqRevisionTenantContext tenantContext) {
+            VariationApplicationActorContext actorContext, VariationApplicationTenantContext tenantContext) {
         this.workflow = Objects.requireNonNull(workflow, "Workflow cannot be null");
         this.clock = Objects.requireNonNull(clock, "Clock cannot be null");
         this.actorContext = Objects.requireNonNull(actorContext, "Actor context cannot be null");
