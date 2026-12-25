@@ -27,7 +27,8 @@ public final class ConstructionContract extends AbstractAggregateRoot<Constructi
             String title,
             ContractParty client,
             ContractParty contractor,
-            ContractValue originalValue
+            ContractValue originalValue,
+            ContractStatus status
     ) {
         super(id);
         this.projectId = Objects.requireNonNull(projectId, "Project id cannot be null");
@@ -45,7 +46,7 @@ public final class ConstructionContract extends AbstractAggregateRoot<Constructi
         if (contractor.role() != ContractPartyRole.MAIN_CONTRACTOR) {
             throw new IllegalArgumentException("Contractor party must have MAIN_CONTRACTOR role");
         }
-        this.status = ContractStatus.DRAFT;
+        this.status = Objects.requireNonNull(status, "Contract status cannot be null");
     }
 
     public static ConstructionContract create(
@@ -58,13 +59,25 @@ public final class ConstructionContract extends AbstractAggregateRoot<Constructi
     ) {
         var contract = new ConstructionContract(
                 ConstructionContractId.generate(), projectId, contractNumber,
-                title, client, contractor, originalValue
+                title, client, contractor, originalValue, ContractStatus.DRAFT
         );
         contract.raise(new ConstructionContractCreated(
                 UUID.randomUUID(), Instant.now(), contract.id().value(),
                 projectId, contractNumber
         ));
         return contract;
+    }
+
+    /**
+     * Rehydrates persisted state without emitting a creation/domain event.
+     * Persistence adapters must call this only after tenant-scoped ownership checks.
+     */
+    public static ConstructionContract reconstitute(
+            ConstructionContractId id, UUID projectId, String contractNumber, String title,
+            ContractParty client, ContractParty contractor, ContractValue originalValue,
+            ContractStatus status) {
+        return new ConstructionContract(id, projectId, contractNumber, title,
+                client, contractor, originalValue, status);
     }
 
     public void activate() {

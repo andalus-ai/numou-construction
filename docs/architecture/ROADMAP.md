@@ -170,12 +170,15 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [x] Define the trusted-context application command and atomic workflow SPI boundary (M05.4).
 - [x] Add tenant-scoped effective contract value, immutable valuation and item-reference PostgreSQL tables (M05.5 persistence foundation).
 - [x] Add transaction-bound PostgreSQL balance initialization and compare-and-set valuation persistence primitives.
-- [ ] Persist and load canonical ConstructionContract, ChangeOrder and ChangeOrderItem aggregates in PostgreSQL.
+- [x] Add event-free domain rehydration factories for ConstructionContract, ChangeOrder and ChangeOrderItem, preserving IDs and lifecycle state (M05.7).
+- [x] Define additive tenant-scoped canonical contract, change-order and item tables with parent/child foreign keys and aggregate revision columns (M05.8 schema foundation; mapper/store implementation remains open).
 - [x] Wire the optional variation operations factory into TransactionalCommandContext and PgTransactionalCommandRunner (M05.6; fail-closed when not configured).
 - [ ] Implement one transaction for lifecycle validation, balance CAS, valuation/items, applied-state transition, idempotency completion and outbox append.
 - [ ] Add and execute PostgreSQL tests for duplicate/concurrent application, tenant/project/contract mismatch, rollback, and outbox failure.
 
-**M05.6 status:** additive valuation-ledger schema, transaction-bound SQL primitives, and optional transaction-context wiring are implemented. The factory uses the command's existing `SqlConnection`; deployments without it fail closed. This is still not an end-to-end workflow: canonical contract/change-order/item persistence, lifecycle orchestration, and PostgreSQL integration tests remain open. Do not enable the application handler in a production profile until those items and tests pass. See [M05.6](M05.6-TRANSACTION-CONTEXT-WIRING.md).
+**M05.7 status:** explicit event-free rehydration factories now exist for contract, change order and item aggregates. Rehydration preserves persisted identifiers and state without emitting creation events; normal subsequent transitions still emit their events. This is a domain prerequisite, not persistence: tenant-scoped PostgreSQL repositories/mappers, lifecycle orchestration, and PostgreSQL integration tests remain open. Do not enable the application handler in a production profile until those items and tests pass. See [M05.7](M05.7-CONSTRUCTION-AGGREGATE-REHYDRATION.md).
+
+**M05.8 status:** an additive schema now defines canonical tenant-scoped contract, change-order and item persistence, including project/contract/parent relationship constraints and aggregate optimistic-lock revisions. It deliberately remains separate from the M05.5 effective-value/valuation ledger. This is schema and persistence-contract work only; no PostgreSQL mapper/store or apply orchestration is claimed. See [M05.8](M05.8-CANONICAL-VARIATION-AGGREGATE-PERSISTENCE.md).
 
 **Exit:** exactly-once effective contract revision under concurrency, immutable valuation history, and atomic outbox/idempotency behavior with tenant isolation.
 
