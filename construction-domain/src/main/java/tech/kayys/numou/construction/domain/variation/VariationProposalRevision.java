@@ -5,10 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * Immutable snapshot of a construction variation proposal. Revisions supersede,
- * but never mutate, earlier proposals.
- */
+/** Immutable snapshot of a construction variation proposal. Revisions supersede, but never mutate, earlier proposals. */
 public record VariationProposalRevision(
         UUID revisionId,
         UUID changeOrderId,
@@ -38,13 +35,17 @@ public record VariationProposalRevision(
         Objects.requireNonNull(createdAt, "Creation time cannot be null");
     }
 
-    public static VariationProposalRevision initial(UUID changeOrderId, List<VariationProposalLine> lines) {
-        return new VariationProposalRevision(UUID.randomUUID(), changeOrderId, 1, null, lines, Instant.now());
+    public static VariationProposalRevision initial(ChangeOrder changeOrder, List<VariationProposalLine> lines) {
+        Objects.requireNonNull(changeOrder, "Change order cannot be null");
+        changeOrder.assertProposalRevisionAllowed(changeOrder.id().value());
+        return new VariationProposalRevision(UUID.randomUUID(), changeOrder.id().value(), 1, null, lines, Instant.now());
     }
 
     public static VariationProposalRevision revise(
-            VariationProposalRevision previous, List<VariationProposalLine> replacementLines) {
+            ChangeOrder changeOrder, VariationProposalRevision previous, List<VariationProposalLine> replacementLines) {
+        Objects.requireNonNull(changeOrder, "Change order cannot be null");
         Objects.requireNonNull(previous, "Previous revision cannot be null");
+        changeOrder.assertProposalRevisionAllowed(previous.changeOrderId());
         return new VariationProposalRevision(UUID.randomUUID(), previous.changeOrderId(),
                 previous.revisionNumber() + 1, previous.revisionId(), replacementLines, Instant.now());
     }
