@@ -44,7 +44,15 @@ public final class VariationProposalCommandService {
             var store = tx.variationProposals();
             return store.findRevisionByIdempotencyKey(commandContext.tenantId(), idempotencyKey)
                     .onItem().transformToUni(replay -> {
-                        if (replay.isPresent()) return Uni.createFrom().item(replay.orElseThrow());
+                        if (replay.isPresent()) {
+                            VariationProposalRevision persisted = replay.orElseThrow();
+                            if (!persisted.changeOrderId().equals(changeOrderId)
+                                    || !persisted.lines().equals(snapshot)) {
+                                throw new IllegalStateException(
+                                        "Idempotency key was already used for a different proposal payload");
+                            }
+                            return Uni.createFrom().item(persisted);
+                        }
                         return store.findCurrent(commandContext.tenantId(), changeOrderId)
                                 .onItem().transformToUni(current -> {
                                     VariationProposalRevision revision = current
