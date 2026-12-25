@@ -5,6 +5,8 @@ import io.vertx.mutiny.sqlclient.Row;
 import io.vertx.mutiny.sqlclient.RowSet;
 import io.vertx.mutiny.sqlclient.SqlConnection;
 import io.vertx.mutiny.sqlclient.Tuple;
+import io.vertx.core.json.JsonObject;
+import tech.kayys.numou.construction.spi.outbox.TransactionalOutboxEvent;
 import tech.kayys.numou.construction.domain.variation.VariationLineApproval;
 import tech.kayys.numou.construction.domain.variation.VariationProposalLine;
 import tech.kayys.numou.construction.domain.variation.VariationProposalRevision;
@@ -184,7 +186,16 @@ public final class PgVariationProposalStore implements VariationProposalStore {
                                                 .flatMap(v -> connection.preparedQuery(UPDATE_HEAD).execute(Tuple.of(
                                                         tenantId, revision.changeOrderId(), revision.revisionId(),
                                                         revision.revisionNumber(), currentId, currentNumber)))
-                                                .map(updated -> updated.rowCount() == 1));
+                                                .flatMap(updated -> updated.rowCount() == 1
+                                                        ? appendOutbox(tenantId, revision.changeOrderId(),
+                                                                "VariationProposalRevisionAppended",
+                                                                new JsonObject().put("revisionId", revision.revisionId().toString())
+                                                                        .put("revisionNumber", revision.revisionNumber())
+                                                                        .put("supersedesRevisionId", revision.supersedesRevisionId() == null
+                                                                                ? null : revision.supersedesRevisionId().toString())
+                                                                        .put("lineCount", revision.lines().size()).encode(),
+                                                                revision.createdAt()).replaceWith(true)
+                                                        : Uni.createFrom().item(false)));
                             });
                 });
     }
@@ -223,9 +234,33 @@ public final class PgVariationProposalStore implements VariationProposalStore {
                                                 tenantId, changeOrderId, decision.revisionId(), decision.lineId(),
                                                 reviewerId, decision.outcome().name(), decision.approvedAmount(),
                                                 currency, decision.reason(), idempotencyKey, fingerprint))
-                                        .map(inserted -> inserted.rowCount() == 1);
+                                        .flatMap(inserted -> inserted.rowCount() == 1
+                                                ? appendOutbox(tenantId, changeOrderId, "VariationLineDecisionRecorded",
+                                                        new JsonObject().put("revisionId", decision.revisionId().toString())
+                                                                .put("lineId", decision.lineId().toString())
+                                                                .put("reviewerId", reviewerId.toString())
+                                                                .put("outcome", decision.outcome().name())
+                                                                .put("approvedAmount", decision.approvedAmount().toPlainString())
+                                                                .put("currency", currency).encode(),
+                                                        java.time.Instant.now()).replaceWith(true)
+                                                : Uni.createFrom().item(false));
                             });
                 });
+    }
+
+    private Uni<Void> appendOutbox(String tenantId, UUID aggregateId, String eventType,
+                                   String payloadJson, java.time.Instant occurredAt) {
+        TransactionalOutboxEvent event = new TransactionalOutboxEvent(UUID.randomUUID(), tenantId,
+                "ConstructionChangeOrder", aggregateId, eventType, payloadJson, occurredAt);
+        return connection.preparedQuery("""
+                INSERT INTO construction_outbox_event
+                    (event_id, tenant_id, aggregate_type, aggregate_id, event_type, payload,
+                     occurred_at, status, attempts, available_at)
+                VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, 'PENDING', 0, $7)
+                """).execute(Tuple.of(event.eventId(), event.tenantId(), event.aggregateType(),
+                event.aggregateId(), event.eventType(), event.payloadJson(), toOffsetDateTime(event.occurredAt())))
+                .flatMap(rows -> rows.rowCount() == 1 ? Uni.createFrom().voidItem()
+                        : Uni.createFrom().failure(new IllegalStateException("Variation outbox insert failed")));
     }
 
     private Uni<Void> insertLines(String tenantId, VariationProposalRevision revision) {
