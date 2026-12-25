@@ -73,4 +73,13 @@ class ContractVariationValuationSnapshotTest {
                 new ContractValue(BigDecimal.valueOf(120), IDR), Instant.now()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+    @Test
+    void rejectsItemsFromAnotherVariation() {
+        UUID variationId = UUID.randomUUID();
+        var foreignItem = ChangeOrderItem.create(UUID.randomUUID(), UUID.randomUUID(), VariationType.NEW_ITEM,
+                BigDecimal.ONE, BigDecimal.TEN, "unit", "unit", IDR, "Foreign item");
+        assertThatThrownBy(() -> ContractVariationValuationSnapshot.capture(
+                variationId, 1, new ContractValue(BigDecimal.valueOf(100), IDR),
+                List.of(foreignItem), Instant.now())).isInstanceOf(IllegalArgumentException.class);
+    }
 }
