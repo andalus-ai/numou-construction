@@ -13,6 +13,7 @@ class ChangeOrderTest {
                 ChangeOrderType.FIELD_CONDITION, "Encountered bedrock");
 
         assertThat(changeOrder.status()).isEqualTo(ChangeOrderStatus.DRAFT);
+        assertThat(changeOrder.projectId()).isEqualTo(projectId);
         changeOrder.submit();
         assertThat(changeOrder.status()).isEqualTo(ChangeOrderStatus.SUBMITTED);
         changeOrder.startReview();
@@ -23,6 +24,7 @@ class ChangeOrderTest {
         assertThat(changeOrder.status()).isNotEqualTo(ChangeOrderStatus.APPLIED);
         changeOrder.apply();
         assertThat(changeOrder.status()).isEqualTo(ChangeOrderStatus.APPLIED);
+        assertThat(changeOrder.contractId()).isNotNull();
     }
 
     @Test
