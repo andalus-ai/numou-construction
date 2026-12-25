@@ -81,8 +81,9 @@ CREATE TABLE construction_variation_line_decision (
     FOREIGN KEY (tenant_id, change_order_id, revision_id, line_id)
         REFERENCES construction_variation_proposal_line (tenant_id, change_order_id, revision_id, line_id)
         ON DELETE RESTRICT,
-    CHECK ((outcome = 'APPROVED' AND reason IS NULL OR outcome = 'APPROVED')
-        OR (outcome IN ('PARTIALLY_APPROVED', 'REJECTED') AND length(btrim(reason)) > 0)),
+    CHECK (outcome = 'APPROVED'
+        OR (outcome IN ('PARTIALLY_APPROVED', 'REJECTED')
+            AND reason IS NOT NULL AND length(btrim(reason)) > 0)),
     CHECK ((outcome = 'REJECTED' AND approved_amount = 0)
         OR (outcome <> 'REJECTED'))
 );
