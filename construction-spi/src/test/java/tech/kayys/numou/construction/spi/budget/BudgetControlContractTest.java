@@ -32,7 +32,7 @@ class BudgetControlContractTest {
 
         assertThatThrownBy(() -> new BudgetControlRequest(
                 UUID.randomUUID(), UUID.randomUUID(), "budget-ref", "CAPEX", Map.of(),
-                2027, 1, Money.of(BigDecimal.ZERO, "IDR"), "idem", "corr"))
+                2027, 1, Money.zero("IDR"), "idem", "corr"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
