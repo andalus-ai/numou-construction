@@ -85,3 +85,8 @@ When integrating with Project, consume its published public SPI (including the n
 ## Current improvement work
 
 See [M03 Construction improvement audit](docs/architecture/M03-CONSTRUCTION-IMPROVEMENT-AUDIT.md) for capability ownership, Project integration boundaries and the prioritized hardening roadmap. The first lifecycle hardening change guards contract transitions and emits explicit suspend, terminate and close domain events.
+
+
+### Construction variation and budget boundary
+
+See [Construction Variation and Budget Ownership](docs/architecture/CONSTRUCTION-VARIATION-AND-BUDGET-BOUNDARY.md) for the ownership split between construction change orders, neutral project governance, `numou-budget`, and Finance.
