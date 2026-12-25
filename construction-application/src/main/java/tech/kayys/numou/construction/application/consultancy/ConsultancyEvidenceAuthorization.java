@@ -7,9 +7,14 @@ import java.util.UUID;
 
 /**
  * Separate authorization boundary for attaching or reading document evidence.
- * Implementations must check the persisted deliverable party relationship and
- * the Document capability's access policy independently. A UUID is a reference,
- * never proof of access.
+ *
+ * <p>For ATTACH_EVIDENCE, implementations must verify the persisted tenant,
+ * actor/organization membership, exact current deliverable revision, DRAFT
+ * lifecycle state, and the durable operation/fencing identity. The check must
+ * participate in the Construction evidence-freeze protocol in ADR-0002; a
+ * detached read followed by a Document write is not sufficient to prevent a
+ * submission race. Document access is checked independently because a UUID is
+ * a reference, never proof of access.</p>
  */
 public interface ConsultancyEvidenceAuthorization {
     Uni<Void> requireDeliverableAccess(DeliverableAccess request);
@@ -17,12 +22,13 @@ public interface ConsultancyEvidenceAuthorization {
     Uni<Void> requireDocumentAccess(DocumentAccess request);
 
     record DeliverableAccess(
-            String tenantId, UUID actorId, UUID organizationId, UUID deliverableId, Action action) {
+            String tenantId, UUID actorId, UUID organizationId, UUID deliverableId, int deliverableRevision, Action action) {
         public DeliverableAccess {
             tenantId = requireTenant(tenantId);
             Objects.requireNonNull(actorId, "Actor id is required");
             Objects.requireNonNull(organizationId, "Organization id is required");
             Objects.requireNonNull(deliverableId, "Deliverable id is required");
+            if (deliverableRevision < 1) throw new IllegalArgumentException("Deliverable revision must be positive");
             Objects.requireNonNull(action, "Action is required");
         }
     }

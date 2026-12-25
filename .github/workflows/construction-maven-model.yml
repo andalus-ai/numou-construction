@@ -6,6 +6,9 @@ on:
       - "pom.xml"
       - "bom/**"
       - "construction-*/pom.xml"
+      - "construction-*/src/**"
+      - "AGENTS.md"
+      - "docs/architecture/**"
       - ".github/workflows/construction-maven-model.yml"
   push:
     branches: [main]
@@ -13,6 +16,9 @@ on:
       - "pom.xml"
       - "bom/**"
       - "construction-*/pom.xml"
+      - "construction-*/src/**"
+      - "AGENTS.md"
+      - "docs/architecture/**"
       - ".github/workflows/construction-maven-model.yml"
   workflow_dispatch:
 

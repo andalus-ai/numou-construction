@@ -30,10 +30,29 @@ class ConsultancyEvidenceOperationProcessorTest {
 
         assertThat(completed).isTrue();
         assertThat(authorization.deliverableChecked).isTrue();
+        assertThat(authorization.authorizedRevision).isEqualTo(4);
         assertThat(authorization.documentChecked).isTrue();
         assertThat(links.attached).isTrue();
+        assertThat(links.attachedRevision).isEqualTo(4);
         assertThat(store.linked).isTrue();
         assertThat(store.retryable).isFalse();
+    }
+
+    @Test
+    void mismatchedDocumentAggregateRevisionIsNotMarkedLinked() {
+        var operation = operation();
+        var claim = claim(operation);
+        var store = new FakeOperationStore();
+        var authorization = new FakeAuthorization();
+        var links = new FakeLinks(operation);
+        links.returnedRevisionAdjustment = 1;
+        var processor = new ConsultancyEvidenceOperationProcessor(store, authorization, links);
+
+        Boolean completed = processor.process(claim, 5).await().indefinitely();
+
+        assertThat(completed).isTrue();
+        assertThat(store.linked).isFalse();
+        assertThat(store.retryable).isTrue();
     }
 
     @Test
@@ -57,7 +76,7 @@ class ConsultancyEvidenceOperationProcessorTest {
     private static ConsultancyEvidenceOperation operation() {
         return ConsultancyEvidenceOperation.pending(
                 UUID.randomUUID(), "tenant-a", "key-1", UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), "supporting-document",
+                4, UUID.randomUUID(), UUID.randomUUID(), "supporting-document",
                 UUID.randomUUID(), UUID.randomUUID(), NOW);
     }
 
@@ -74,6 +93,7 @@ class ConsultancyEvidenceOperationProcessorTest {
         @Override
         public Uni<Void> requireDeliverableAccess(DeliverableAccess request) {
             deliverableChecked = true;
+            authorizedRevision = request.deliverableRevision();
             if (denyDeliverable) {
                 return Uni.createFrom().failure(new ConsultancyEvidenceAccessDeniedException("not a deliverable party"));
             }
@@ -90,15 +110,18 @@ class ConsultancyEvidenceOperationProcessorTest {
     private static final class FakeLinks implements ConsultancyEvidenceLinkStore {
         private final ConsultancyEvidenceOperation operation;
         boolean attached;
+        int attachedRevision;
+        int returnedRevisionAdjustment;
 
         private FakeLinks(ConsultancyEvidenceOperation operation) { this.operation = operation; }
 
         @Override
         public Uni<ConsultancyEvidenceLink> attach(String tenantId, UUID deliverableId, UUID documentId,
-                UUID documentVersionId, String relationship, UUID actorId) {
+                int deliverableRevision, UUID documentVersionId, String relationship, UUID actorId) {
             attached = true;
+            attachedRevision = deliverableRevision;
             return Uni.createFrom().item(new ConsultancyEvidenceLink(
-                    UUID.randomUUID(), deliverableId, documentId, documentVersionId,
+                    UUID.randomUUID(), deliverableId, deliverableRevision + returnedRevisionAdjustment, documentId, documentVersionId,
                     relationship, actorId, NOW));
         }
 
