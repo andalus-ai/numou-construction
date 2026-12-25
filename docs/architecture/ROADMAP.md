@@ -159,11 +159,11 @@ This is the intended ownership model. The current Maven graph must be checked ag
 - [x] Add tenant-scoped effective contract value, immutable valuation and item-reference PostgreSQL tables (M05.5 persistence foundation).
 - [x] Add transaction-bound PostgreSQL balance initialization and compare-and-set valuation persistence primitives.
 - [ ] Persist and load canonical ConstructionContract, ChangeOrder and ChangeOrderItem aggregates in PostgreSQL.
-- [ ] Wire the variation operations factory into TransactionalCommandContext and PgTransactionalCommandRunner.
+- [x] Wire the optional variation operations factory into TransactionalCommandContext and PgTransactionalCommandRunner (M05.6; fail-closed when not configured).
 - [ ] Implement one transaction for lifecycle validation, balance CAS, valuation/items, applied-state transition, idempotency completion and outbox append.
 - [ ] Add and execute PostgreSQL tests for duplicate/concurrent application, tenant/project/contract mismatch, rollback, and outbox failure.
 
-**M05.5 status:** additive valuation-ledger schema and transaction-bound SQL primitives are implemented. This is not yet an end-to-end workflow: canonical contract/change-order/item persistence and transaction-context wiring remain open. Do not enable the application handler in a production profile until those items and integration tests pass.
+**M05.6 status:** additive valuation-ledger schema, transaction-bound SQL primitives, and optional transaction-context wiring are implemented. The factory uses the command's existing `SqlConnection`; deployments without it fail closed. This is still not an end-to-end workflow: canonical contract/change-order/item persistence, lifecycle orchestration, and PostgreSQL integration tests remain open. Do not enable the application handler in a production profile until those items and tests pass. See [M05.6](M05.6-TRANSACTION-CONTEXT-WIRING.md).
 
 **Exit:** exactly-once effective contract revision under concurrency, immutable valuation history, and atomic outbox/idempotency behavior with tenant isolation.
 
