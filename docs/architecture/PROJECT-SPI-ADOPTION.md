@@ -1,6 +1,6 @@
 # Project SPI Adoption
 
-Status: M05 adds a tenant-scoped reference mapping boundary. Runtime extension discovery and event integration remain pending.
+Status: M06 adds the application-level tenant-scoped reference resolution contract. Production identity and persistence adapters remain an explicit integration gate.
 
 ## Ownership
 
@@ -10,7 +10,7 @@ Construction WBS is not replaced by generic Project work items. WBS codes, paren
 
 ## Dependency and release gate
 
-The Construction adapter consumes the published `numou-project-spi` contract from the Project release train. The dependency is added to `construction-adapter`, not to the Construction domain. Do not copy SPI classes into Construction or create local duplicates.
+The Project SPI dependency is used by Construction application and adapter modules. Do not copy SPI classes into Construction or create local duplicates. The Project SPI artifact must be available from the same Numou release train before a clean Maven build can resolve it.
 
 ## Extension declaration
 
@@ -27,15 +27,21 @@ The declaration is metadata only. It does not claim that the host currently disc
 
 ## Tenant-safe references (M05)
 
-`ConstructionProjectReferenceFactory` maps a Construction WBS node to the neutral Project SPI references. Its required `VerifiedProjectReferenceContext` contains tenant ID, Project ID and Project number.
+M05 introduced a verified Project context and structural WBS-to-Project reference mapping. The WBS aggregate remains free of tenant persistence. Tenant identity is supplied at the application/integration boundary, never inferred from WBS state.
 
-The context is a trusted boundary value: callers must obtain tenant identity from authenticated server-side tenant context and resolve the Project under that tenant before constructing it. Never populate it directly from request-body fields or an unvalidated tenant header.
+## Application resolution boundary (M06)
 
-The factory verifies that the WBS node's project ID matches the verified Project context. It maps only `WORK_PACKAGE` and `ACTIVITY` to `construction.work-package` and `construction.activity`. `PROJECT` and `PHASE` remain WBS-only structures. A parent work-item ID is accepted only when the caller has independently resolved the correct generic work-item parent; the factory deliberately does not assume that every WBS parent is a Project work item.
+The application module now defines:
 
-The mapping is structural. It does not query Project, prove that a Project/work item still exists, or establish authorization. The application boundary must perform tenant-scoped lookup and authorization before calling the factory. Project SPI tenant IDs are UUIDs; callers must use the canonical tenant UUID from the trusted identity provider and must not silently convert arbitrary tenant strings.
+- `TrustedProjectExecutionContext`: supplies canonical tenant UUID and actor UUID from verified server-side runtime context.
+- `TenantScopedProjectAccess`: resolves a Project and optional parent work item under both tenant and actor scope.
+- `ConstructionProjectReferenceResolver`: creates neutral Project SPI references only after those access checks succeed.
 
-The WBS aggregate remains free of tenant persistence. Tenant identity is supplied at the application/integration boundary, not inferred from WBS state.
+The access port must return an empty result for both unknown and cross-tenant/inaccessible resources, avoiding cross-tenant existence disclosure. Returned snapshots are checked again against the requested tenant and Project. Parent work items must belong to the same tenant and Project. Only executable WBS types map to Project work-item references.
+
+**No production adapter is supplied yet.** The current Project `ProjectRepository` lookup contract is not tenant-scoped; its own documentation leaves tenant scoping to runtime adapters. The existing Construction consultancy tenant context uses a string tenant identifier, while Project SPI references use UUID. These are not silently converted or treated as interchangeable. A host adapter must bridge the canonical Numou identity context to UUID only after the canonical tenant identifier contract is confirmed, and must enforce tenant isolation in the same transaction/database context as Project reads. Do not implement this port by directly calling an unscoped repository without a proven tenant/RLS boundary.
+
+M06 therefore supplies an enforceable application contract and unit tests, not a claim of production tenant isolation. Until the identity and persistence adapters are wired and integration-tested, this resolver must not be exposed as a production-ready endpoint.
 
 ## Events
 
@@ -44,13 +50,16 @@ Consume versioned generic Project lifecycle events where needed. Use event ID fo
 ## Implemented
 
 - M04: Project SPI dependency and Construction extension metadata declaration.
-- M05: verified Project context DTO, WBS-to-Project reference factory, explicit work-item type mapping, project consistency checks and unit contract tests.
+- M05: verified Project context DTO, WBS-to-Project reference mapping and structural tests.
+- M06: tenant/actor-scoped application access port, trusted execution-context port, reference resolver and unit tests for inaccessible resources, scope mismatch and parent validation.
 
 ## Still pending
 
+- Canonical tenant UUID mapping from Numou identity/tenant context; reconcile existing string tenant contexts.
+- Production implementation of `TrustedProjectExecutionContext`.
+- Production `TenantScopedProjectAccess` adapter with tenant isolation and resource authorization.
+- Project-side tenant-scoped query contract or documented runtime persistence/RLS enforcement; do not use unscoped `ProjectRepository` as a substitute.
+- Stale-reference handling and end-to-end tests using the real tenant-aware database role and transaction connection.
 - Host-side runtime extension discovery and duplicate type-key rejection.
-- Tenant-context binding to the production authentication/tenant resolver.
-- Tenant-scoped Project/work-item lookup and authorization adapter; stale-reference behavior.
-- Concrete Project event consumers and Construction event publisher adapters.
-- Transactional outbox/inbox integration and end-to-end contract tests.
+- Concrete Project event consumers, Construction event publisher, transactional outbox/inbox.
 - Quarkus 4.x / Java build and CI verification for this branch.
