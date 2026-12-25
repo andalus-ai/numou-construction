@@ -63,7 +63,7 @@ public final class ChangeOrder extends AbstractAggregateRoot<ChangeOrderId> {
     public void apply() {
         requireStatus(ChangeOrderStatus.APPROVED);
         status = ChangeOrderStatus.APPLIED;
-        raise(new ChangeOrderApplied(UUID.randomUUID(), Instant.now(), id().value(), projectId));
+        raise(new ChangeOrderApplied(UUID.randomUUID(), Instant.now(), id().value(), projectId, contractId));
     }
 
     public void reject(String rejectionReason) {
