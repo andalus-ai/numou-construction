@@ -168,34 +168,42 @@ public final class PgVariationProposalStore implements VariationProposalStore {
                                 Row head = headRows.iterator().next();
                                 UUID currentId = head.getUUID("current_revision_id");
                                 int currentNumber = head.getInteger("current_revision_number");
-                                if (!Objects.equals(currentId, expectedCurrentRevisionId)
-                                        || revision.revisionNumber() != currentNumber + 1
-                                        || !Objects.equals(revision.supersedesRevisionId(), currentId)) {
-                                    return Uni.createFrom().item(false);
-                                }
-                                if (currentNumber == 0 && revision.supersedesRevisionId() != null) {
-                                    return Uni.createFrom().item(false);
-                                }
-                                String currency = revision.lines().get(0).currency().getCurrencyCode();
-                                return connection.preparedQuery(INSERT_REVISION).execute(Tuple.of(
-                                                tenantId, revision.changeOrderId(), revision.revisionId(),
-                                                revision.revisionNumber(), revision.supersedesRevisionId(),
-                                                toOffsetDateTime(revision.createdAt()), currency,
-                                                revision.lines().size(), idempotencyKey, fingerprint))
-                                        .flatMap(inserted -> insertLines(tenantId, revision)
-                                                .flatMap(v -> connection.preparedQuery(UPDATE_HEAD).execute(Tuple.of(
-                                                        tenantId, revision.changeOrderId(), revision.revisionId(),
-                                                        revision.revisionNumber(), currentId, currentNumber)))
-                                                .flatMap(updated -> updated.rowCount() == 1
-                                                        ? appendOutbox(tenantId, revision.changeOrderId(),
-                                                                "VariationProposalRevisionAppended",
-                                                                new JsonObject().put("revisionId", revision.revisionId().toString())
-                                                                        .put("revisionNumber", revision.revisionNumber())
-                                                                        .put("supersedesRevisionId", revision.supersedesRevisionId() == null
-                                                                                ? null : revision.supersedesRevisionId().toString())
-                                                                        .put("lineCount", revision.lines().size()).encode(),
-                                                                revision.createdAt()).replaceWith(true)
-                                                        : Uni.createFrom().item(false)));
+                                return connection.preparedQuery(FIND_REVISION_KEY).execute(Tuple.of(tenantId, idempotencyKey))
+                                        .flatMap(retry -> {
+                                            if (retry.iterator().hasNext()) {
+                                                Row row = retry.iterator().next();
+                                                return Uni.createFrom().item(revision.revisionId().equals(row.getUUID("revision_id"))
+                                                        && fingerprint.equals(row.getString("request_fingerprint")));
+                                            }
+                                            if (!Objects.equals(currentId, expectedCurrentRevisionId)
+                                                    || revision.revisionNumber() != currentNumber + 1
+                                                    || !Objects.equals(revision.supersedesRevisionId(), currentId)) {
+                                                return Uni.createFrom().item(false);
+                                            }
+                                            if (currentNumber == 0 && revision.supersedesRevisionId() != null) {
+                                                return Uni.createFrom().item(false);
+                                            }
+                                            String currency = revision.lines().get(0).currency().getCurrencyCode();
+                                            return connection.preparedQuery(INSERT_REVISION).execute(Tuple.of(
+                                                            tenantId, revision.changeOrderId(), revision.revisionId(),
+                                                            revision.revisionNumber(), revision.supersedesRevisionId(),
+                                                            toOffsetDateTime(revision.createdAt()), currency,
+                                                            revision.lines().size(), idempotencyKey, fingerprint))
+                                                    .flatMap(inserted -> insertLines(tenantId, revision)
+                                                            .flatMap(v -> connection.preparedQuery(UPDATE_HEAD).execute(Tuple.of(
+                                                                    tenantId, revision.changeOrderId(), revision.revisionId(),
+                                                                    revision.revisionNumber(), currentId, currentNumber)))
+                                                            .flatMap(updated -> updated.rowCount() == 1
+                                                                    ? appendOutbox(tenantId, revision.changeOrderId(),
+                                                                            "VariationProposalRevisionAppended",
+                                                                            new JsonObject().put("revisionId", revision.revisionId().toString())
+                                                                                    .put("revisionNumber", revision.revisionNumber())
+                                                                                    .put("supersedesRevisionId", revision.supersedesRevisionId() == null
+                                                                                            ? null : revision.supersedesRevisionId().toString())
+                                                                                    .put("lineCount", revision.lines().size()).encode(),
+                                                                            revision.createdAt()).replaceWith(true)
+                                                                    : Uni.createFrom().item(false)));
+                                        });
                             });
                 });
     }
@@ -236,20 +244,30 @@ public final class PgVariationProposalStore implements VariationProposalStore {
                                         || !currency.equals(decision.currency().getCurrencyCode())) {
                                     return Uni.createFrom().item(false);
                                 }
-                                return connection.preparedQuery(INSERT_DECISION).execute(Tuple.of(
-                                                tenantId, changeOrderId, decision.revisionId(), decision.lineId(),
-                                                reviewerId, decision.outcome().name(), decision.approvedAmount(),
-                                                currency, decision.reason(), idempotencyKey, fingerprint))
-                                        .flatMap(inserted -> inserted.rowCount() == 1
-                                                ? appendOutbox(tenantId, changeOrderId, "VariationLineDecisionRecorded",
-                                                        new JsonObject().put("revisionId", decision.revisionId().toString())
-                                                                .put("lineId", decision.lineId().toString())
-                                                                .put("reviewerId", reviewerId.toString())
-                                                                .put("outcome", decision.outcome().name())
-                                                                .put("approvedAmount", decision.approvedAmount().toPlainString())
-                                                                .put("currency", currency).encode(),
-                                                        java.time.Instant.now()).replaceWith(true)
-                                                : Uni.createFrom().item(false));
+                                return connection.preparedQuery(FIND_DECISION_KEY).execute(Tuple.of(tenantId, idempotencyKey))
+                                        .flatMap(retry -> {
+                                            if (retry.iterator().hasNext()) {
+                                                Row row = retry.iterator().next();
+                                                return Uni.createFrom().item(decision.revisionId().equals(row.getUUID("revision_id"))
+                                                        && decision.lineId().equals(row.getUUID("line_id"))
+                                                        && reviewerId.equals(row.getUUID("reviewer_id"))
+                                                        && fingerprint.equals(row.getString("request_fingerprint")));
+                                            }
+                                            return connection.preparedQuery(INSERT_DECISION).execute(Tuple.of(
+                                                            tenantId, changeOrderId, decision.revisionId(), decision.lineId(),
+                                                            reviewerId, decision.outcome().name(), decision.approvedAmount(),
+                                                            currency, decision.reason(), idempotencyKey, fingerprint))
+                                                    .flatMap(inserted -> inserted.rowCount() == 1
+                                                            ? appendOutbox(tenantId, changeOrderId, "VariationLineDecisionRecorded",
+                                                                    new JsonObject().put("revisionId", decision.revisionId().toString())
+                                                                            .put("lineId", decision.lineId().toString())
+                                                                            .put("reviewerId", reviewerId.toString())
+                                                                            .put("outcome", decision.outcome().name())
+                                                                            .put("approvedAmount", decision.approvedAmount().toPlainString())
+                                                                            .put("currency", currency).encode(),
+                                                                    java.time.Instant.now()).replaceWith(true)
+                                                            : Uni.createFrom().item(false));
+                                        });
                             });
                 });
     }
