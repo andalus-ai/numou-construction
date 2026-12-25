@@ -14,15 +14,17 @@ import java.util.UUID;
 
 public final class ChangeOrder extends AbstractAggregateRoot<ChangeOrderId> {
     private final UUID projectId;
+    private final UUID contractId;
     private final String orderNumber;
     private final String title;
     private final ChangeOrderType type;
     private ChangeOrderStatus status;
     private String reason;
 
-    private ChangeOrder(ChangeOrderId id, UUID projectId, String orderNumber, String title, ChangeOrderType type, String reason) {
+    private ChangeOrder(ChangeOrderId id, UUID projectId, UUID contractId, String orderNumber, String title, ChangeOrderType type, String reason) {
         super(id);
         this.projectId = Objects.requireNonNull(projectId, "Project id cannot be null");
+        this.contractId = Objects.requireNonNull(contractId, "Construction contract id cannot be null");
         this.orderNumber = requireText(orderNumber, "Order number");
         this.title = requireText(title, "Title");
         this.type = Objects.requireNonNull(type, "Type cannot be null");
@@ -30,10 +32,10 @@ public final class ChangeOrder extends AbstractAggregateRoot<ChangeOrderId> {
         this.status = ChangeOrderStatus.DRAFT;
     }
 
-    public static ChangeOrder create(UUID projectId, String orderNumber, String title, ChangeOrderType type, String reason) {
-        var changeOrder = new ChangeOrder(ChangeOrderId.generate(), projectId, orderNumber, title, type, reason);
+    public static ChangeOrder create(UUID projectId, UUID contractId, String orderNumber, String title, ChangeOrderType type, String reason) {
+        var changeOrder = new ChangeOrder(ChangeOrderId.generate(), projectId, contractId, orderNumber, title, type, reason);
         changeOrder.raise(new ChangeOrderCreated(UUID.randomUUID(), Instant.now(), changeOrder.id().value(),
-                projectId, orderNumber, type));
+                projectId, contractId, orderNumber, type));
         return changeOrder;
     }
 
@@ -101,6 +103,7 @@ public final class ChangeOrder extends AbstractAggregateRoot<ChangeOrderId> {
     }
 
     public UUID projectId() { return projectId; }
+    public UUID contractId() { return contractId; }
     public String orderNumber() { return orderNumber; }
     public String title() { return title; }
     public ChangeOrderType type() { return type; }
