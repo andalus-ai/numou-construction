@@ -36,7 +36,7 @@ public final class ConstructionContract extends AbstractAggregateRoot<Constructi
         this.client = Objects.requireNonNull(client, "Client party cannot be null");
         this.contractor = Objects.requireNonNull(contractor, "Contractor party cannot be null");
         this.originalValue = Objects.requireNonNull(originalValue, "Original value cannot be null");
-        if (client.id().equals(contractor.id())) {
+        if (client.organizationRefId().equals(contractor.organizationRefId())) {
             throw new IllegalArgumentException("Client and contractor must be different parties");
         }
         if (client.role() != ContractPartyRole.CLIENT) {
