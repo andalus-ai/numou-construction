@@ -9,7 +9,7 @@ class ChangeOrderTest {
     @Test
     void shouldCreateSubmitReviewAndApproveChangeOrder() {
         var projectId = UUID.randomUUID();
-        var changeOrder = ChangeOrder.create(projectId, "CO-001", "Foundation Depth Increase",
+        var changeOrder = ChangeOrder.create(projectId, UUID.randomUUID(), "CO-001", "Foundation Depth Increase",
                 ChangeOrderType.FIELD_CONDITION, "Encountered bedrock");
 
         assertThat(changeOrder.status()).isEqualTo(ChangeOrderStatus.DRAFT);
@@ -135,7 +135,7 @@ class ChangeOrderTest {
     }
 
     private ChangeOrder createChangeOrder() {
-        return ChangeOrder.create(UUID.randomUUID(), "CO-TEST", "Test variation",
+        return ChangeOrder.create(UUID.randomUUID(), UUID.randomUUID(), "CO-TEST", "Test variation",
                 ChangeOrderType.OTHER, "Test reason");
     }
 }
