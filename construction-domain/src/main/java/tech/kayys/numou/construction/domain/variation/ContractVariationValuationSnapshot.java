@@ -25,7 +25,8 @@ public record ContractVariationValuationSnapshot(
         Objects.requireNonNull(variationId, "Variation id cannot be null");
         if (revision < 1) throw new IllegalArgumentException("Valuation revision must be positive");
         variationItemIds = List.copyOf(Objects.requireNonNull(variationItemIds, "Variation item ids cannot be null"));
-        if (variationItemIds.isEmpty() || variationItemIds.stream().anyMatch(Objects::isNull)) {
+        if (variationItemIds.isEmpty() || variationItemIds.stream().anyMatch(Objects::isNull)
+                || variationItemIds.stream().distinct().count() != variationItemIds.size()) {
             throw new IllegalArgumentException("At least one valid variation item is required");
         }
         Objects.requireNonNull(originalContractValue, "Original contract value cannot be null");
@@ -65,6 +66,9 @@ public record ContractVariationValuationSnapshot(
 
         for (ChangeOrderItem item : items) {
             Objects.requireNonNull(item, "Variation item cannot be null");
+            if (!variationId.equals(item.changeOrderId())) {
+                throw new IllegalArgumentException("Every variation item must belong to the captured variation");
+            }
             var impact = item.financialImpact();
             if (!currency.equals(impact.currency())) {
                 throw new IllegalArgumentException("Variation item currency must match contract currency");
