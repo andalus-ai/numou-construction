@@ -24,11 +24,20 @@ public final class ChangeOrderItem extends AbstractAggregateRoot<ChangeOrderItem
     ) {
         super(id);
         this.changeOrderId = Objects.requireNonNull(changeOrderId, "Change order id cannot be null");
-        this.boqItemId = boqItemId;
         this.variationType = Objects.requireNonNull(variationType, "Variation type cannot be null");
+        if (variationType != VariationType.NEW_ITEM && boqItemId == null) {
+            throw new IllegalArgumentException("A BOQ item reference is required for this variation type");
+        }
+        this.boqItemId = boqItemId;
         this.quantityDelta = Objects.requireNonNull(quantityDelta, "Quantity delta cannot be null");
+        if (quantityDelta.compareTo(BigDecimal.ZERO) == 0) {
+            throw new IllegalArgumentException("Quantity delta cannot be zero");
+        }
         this.unitRate = Objects.requireNonNull(unitRate, "Unit rate cannot be null");
-        this.justification = justification;
+        if (unitRate.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Unit rate cannot be negative");
+        }
+        this.justification = justification == null || justification.isBlank() ? null : justification.trim();
     }
 
     public static ChangeOrderItem create(
@@ -39,9 +48,14 @@ public final class ChangeOrderItem extends AbstractAggregateRoot<ChangeOrderItem
             BigDecimal unitRate,
             String justification
     ) {
-        return new ChangeOrderItem(ChangeOrderItemId.generate(), changeOrderId, boqItemId, variationType, quantityDelta, unitRate, justification);
+        return new ChangeOrderItem(ChangeOrderItemId.generate(), changeOrderId, boqItemId, variationType,
+                quantityDelta, unitRate, justification);
     }
 
+    /**
+     * Returns the indicative construction variation value only.
+     * It is not a budget reservation, approved budget revision, invoice, or payment.
+     */
     public BigDecimal costImpact() {
         return quantityDelta.multiply(unitRate);
     }
