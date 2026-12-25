@@ -14,8 +14,11 @@ import java.util.UUID;
  * <p>Implementations must execute each write in the caller's command transaction.
  * Revision append is a compare-and-set against the expected current revision id
  * (null means no revision exists); this is the concurrency boundary for revision
- * numbering. Decision writes must verify that the referenced revision is still
- * current and enforce idempotency for the supplied command key.</p>
+ * numbering. Decision writes must lock the current proposal head, verify that the
+ * referenced revision is still current, validate amount/currency semantics, and
+ * enforce idempotency for the supplied command key. The application command must
+ * load the ChangeOrder aggregate and apply its lifecycle guard before invoking a
+ * write; this persistence port is not a substitute for aggregate authorization.</p>
  *
  * <p>The tenant identifier must come from trusted request/runtime scope. It must
  * never be accepted from a user-controlled command payload.</p>

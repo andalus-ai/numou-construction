@@ -11,6 +11,7 @@ import tech.kayys.numou.construction.domain.boq.BoqRevisionSnapshot;
 import tech.kayys.numou.construction.domain.contract.ContractValue;
 import tech.kayys.numou.construction.domain.variation.ContractVariationValuationSnapshot;
 import tech.kayys.numou.construction.spi.outbox.TransactionalOutboxEvent;
+import tech.kayys.numou.construction.spi.variation.VariationProposalStore;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -36,6 +37,9 @@ public interface TransactionalCommandContext {
     Uni<Void> appendOutboxEvent(TransactionalOutboxEvent event);
 
     BoqRevisionOperations boqRevisions();
+
+    /** Tenant-scoped variation proposal persistence bound to this command transaction. */
+    VariationProposalStore variationProposals();
 
     /**
      * Transaction-bound consultancy writes. Adapters must use this context's
