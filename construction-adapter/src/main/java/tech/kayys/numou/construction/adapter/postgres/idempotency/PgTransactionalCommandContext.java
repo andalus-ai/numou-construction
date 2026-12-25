@@ -139,6 +139,9 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
     @Override
     public VariationProposalStore variationProposals() {
         return variationProposalStore;
+    }
+
+    @Override
     public VariationApplicationOperations variationApplications() {
         if (variationApplicationOperations == null) {
             return TransactionalCommandContext.super.variationApplications();
