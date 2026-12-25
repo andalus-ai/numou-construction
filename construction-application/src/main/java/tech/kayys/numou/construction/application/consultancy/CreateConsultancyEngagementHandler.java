@@ -3,17 +3,20 @@ package tech.kayys.numou.construction.application.consultancy;
 import io.smallrye.mutiny.Uni;
 import tech.kayys.numou.construction.application.idempotency.IdempotentCommandExecutor;
 import tech.kayys.numou.construction.domain.consultancy.ConsultancyEngagement;
+import tech.kayys.numou.construction.spi.outbox.TransactionalOutboxEvent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
- * Creates a consultancy engagement with tenant/actor authorization and a
- * transaction-bound idempotency outcome. Persistence adapters must implement
- * TransactionalCommandContext.consultancy() on the same transaction connection.
+ * Creates a consultancy engagement with tenant/actor authorization, a
+ * transaction-bound idempotency outcome, and a durable creation event.
+ * Persistence adapters must implement consultancy() and appendOutboxEvent()
+ * on the same transaction connection.
  */
 public final class CreateConsultancyEngagementHandler {
     private static final String OPERATION = "construction.consultancy.engagement.create.v1";
@@ -35,22 +38,36 @@ public final class CreateConsultancyEngagementHandler {
         var context = command.context();
         String tenantId = context.tenantId();
         String fingerprint = fingerprint(command);
-        return idempotency.execute(
+        return idempotency.executeAuthorized(
                 tenantId, command.idempotencyKey(), OPERATION, fingerprint,
                 clock.instant(), ConsultancyEngagementReceipt.class,
                 tx -> authorization.require(new ConsultancyAuthorization.AuthorizationRequest(
-                                tenantId, context.actorId(), command.clientOrganizationId(),
-                                ConsultancyAuthorization.Action.CREATE_ENGAGEMENT))
-                        .flatMap(ignored -> {
+                        tenantId, context.actorId(), command.clientOrganizationId(),
+                        ConsultancyAuthorization.Action.CREATE_ENGAGEMENT)),
+                tx -> {
                             ConsultancyEngagement engagement = ConsultancyEngagement.create(
                                     command.projectId(), command.clientOrganizationId(),
                                     command.consultantOrganizationId(), command.engagementNumber(),
                                     command.title(), command.scopeStatement());
                             return tx.consultancy().saveEngagement(tenantId, engagement)
-                                    .map(saved -> new ConsultancyEngagementReceipt(
-                                            saved.id().value(), saved.engagementNumber(),
-                                            saved.status(), saved.scopeRevision()));
-                        }));
+                                    .flatMap(saved -> tx.appendOutboxEvent(event(command, saved))
+                                            .map(nothing -> new ConsultancyEngagementReceipt(
+                                                    saved.id().value(), saved.engagementNumber(),
+                                                    saved.status(), saved.scopeRevision())));
+                        });
+    }
+
+    private TransactionalOutboxEvent event(
+            CreateConsultancyEngagementCommand command, ConsultancyEngagement engagement) {
+        String payload = "{\"engagementId\":\"" + engagement.id().value()
+                + "\",\"projectId\":\"" + engagement.projectId()
+                + "\",\"action\":\"CREATED\",\"status\":\""
+                + engagement.status().name() + "\",\"scopeRevision\":"
+                + engagement.scopeRevision() + ",\"actorId\":\""
+                + command.context().actorId() + "\"}";
+        return new TransactionalOutboxEvent(
+                UUID.randomUUID(), command.context().tenantId(), "ConsultancyEngagement",
+                engagement.id().value(), "ConsultancyEngagement.Created", payload, clock.instant());
     }
 
     private static String fingerprint(CreateConsultancyEngagementCommand command) {

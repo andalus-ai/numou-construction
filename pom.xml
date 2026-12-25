@@ -17,10 +17,8 @@
     <name>Numou Construction</name>
     <description>
         Construction Management specialization bounded context extending Project domain.
-        Covers C10.1 through C10.27: Profile, Site, WBS, BOQ, Progress, Variations, Contracts,
-        Payment Certificates, Procurement, Plant/Equipment, Workforce, HSE, Quality, Documents,
-        Cost/Commercial, Planning/4D, Site Logistics, Handover, Warranty, Closeout, Controls,
-        Risk/Claims, Collaboration/RFI, Master Data, Design, Survey, and Daily Field Reporting.
+        Covers construction consultancy, site delivery, BOQ, progress, variations,
+        contracts, commercial controls, field operations, and handover.
     </description>
 
     <modules>

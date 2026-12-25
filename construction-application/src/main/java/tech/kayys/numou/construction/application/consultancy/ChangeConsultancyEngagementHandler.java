@@ -42,11 +42,14 @@ public final class ChangeConsultancyEngagementHandler {
         var context = command.context();
         String tenantId = context.tenantId();
         String fingerprint = fingerprint(command);
-        return idempotency.execute(tenantId, command.idempotencyKey(), OPERATION, fingerprint,
-                clock.instant(), ConsultancyEngagementReceipt.class, tx ->
-                        tx.consultancy().findEngagement(tenantId,
-                                        ConsultancyEngagementId.of(command.engagementId()))
-                                .flatMap(found -> mutateAndPersist(tx, command, found)));
+        return idempotency.executeAuthorized(tenantId, command.idempotencyKey(), OPERATION, fingerprint,
+                clock.instant(), ConsultancyEngagementReceipt.class,
+                tx -> tx.consultancy().findEngagement(tenantId,
+                                ConsultancyEngagementId.of(command.engagementId()))
+                        .flatMap(found -> authorize(command, found)),
+                tx -> tx.consultancy().findEngagement(tenantId,
+                                ConsultancyEngagementId.of(command.engagementId()))
+                        .flatMap(found -> mutateAndPersist(tx, command, found)));
     }
 
     private Uni<ConsultancyEngagementReceipt> mutateAndPersist(
@@ -57,28 +60,34 @@ public final class ChangeConsultancyEngagementHandler {
             return Uni.createFrom().failure(new ConsultancyEngagementNotFoundException());
         }
         ConsultancyEngagement engagement = found.get();
-        ConsultancyAuthorization.Action authorizationAction = authorizationAction(command.action());
-        UUID organizationId = command.action() == ChangeConsultancyEngagementCommand.Action.PROPOSE
-                || command.action() == ChangeConsultancyEngagementCommand.Action.REVISE_PROPOSAL
-                ? engagement.consultantOrganizationId() : engagement.clientOrganizationId();
+        switch (command.action()) {
+            case PROPOSE -> engagement.submitProposal();
+            case REVISE_PROPOSAL -> engagement.reviseProposal(command.title(), command.scopeStatement());
+            case ACTIVATE -> engagement.activate();
+            case COMPLETE -> engagement.complete();
+            case CANCEL -> engagement.cancel(command.reason());
+        }
+        return tx.consultancy().updateEngagement(command.context().tenantId(), engagement)
+                .flatMap(saved -> tx.appendOutboxEvent(event(command, saved))
+                        .map(nothing -> new ConsultancyEngagementReceipt(
+                                saved.id().value(), saved.engagementNumber(),
+                                saved.status(), saved.scopeRevision())));
+    }
 
+    private Uni<Void> authorize(
+            ChangeConsultancyEngagementCommand command,
+            Optional<ConsultancyEngagement> found) {
+        if (found.isEmpty()) {
+            return Uni.createFrom().failure(new ConsultancyEngagementNotFoundException());
+        }
+        ConsultancyEngagement engagement = found.get();
+        boolean consultantAction = command.action() == ChangeConsultancyEngagementCommand.Action.PROPOSE
+                || command.action() == ChangeConsultancyEngagementCommand.Action.REVISE_PROPOSAL;
+        UUID organizationId = consultantAction
+                ? engagement.consultantOrganizationId() : engagement.clientOrganizationId();
         return authorization.require(new ConsultancyAuthorization.AuthorizationRequest(
-                        command.context().tenantId(), command.context().actorId(), organizationId,
-                        authorizationAction))
-                .flatMap(ignored -> {
-                    switch (command.action()) {
-                        case PROPOSE -> engagement.submitProposal();
-                        case REVISE_PROPOSAL -> engagement.reviseProposal(command.title(), command.scopeStatement());
-                        case ACTIVATE -> engagement.activate();
-                        case COMPLETE -> engagement.complete();
-                        case CANCEL -> engagement.cancel(command.reason());
-                    }
-                    return tx.consultancy().updateEngagement(command.context().tenantId(), engagement)
-                            .flatMap(saved -> tx.appendOutboxEvent(event(command, saved))
-                                    .map(nothing -> new ConsultancyEngagementReceipt(
-                                            saved.id().value(), saved.engagementNumber(),
-                                            saved.status(), saved.scopeRevision())));
-                });
+                command.context().tenantId(), command.context().actorId(), organizationId,
+                authorizationAction(command.action())));
     }
 
     private TransactionalOutboxEvent event(

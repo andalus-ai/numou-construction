@@ -22,7 +22,7 @@ import java.util.UUID;
 @ApplicationScoped
 public class PgConsultancyEvidenceOperationsAdminStore implements ConsultancyEvidenceOperationsAdminStore {
     private static final String COLUMNS = """
-        operation_id, tenant_id, idempotency_key, deliverable_id, document_id, document_version_id,
+        operation_id, tenant_id, idempotency_key, deliverable_id, deliverable_revision, document_id, document_version_id,
         relationship, requested_by, requesting_organization_id, status, attempts, last_failure,
         created_at, updated_at
         """;
@@ -176,7 +176,8 @@ public class PgConsultancyEvidenceOperationsAdminStore implements ConsultancyEvi
 
     private static ConsultancyEvidenceOperation map(Row row) {
         return new ConsultancyEvidenceOperation(row.getUUID("operation_id"), row.getString("tenant_id"),
-                row.getString("idempotency_key"), row.getUUID("deliverable_id"), row.getUUID("document_id"),
+                row.getString("idempotency_key"), row.getUUID("deliverable_id"), row.getInteger("deliverable_revision"),
+                row.getUUID("document_id"),
                 row.getUUID("document_version_id"), row.getString("relationship"), row.getUUID("requested_by"),
                 row.getUUID("requesting_organization_id"), ConsultancyEvidenceOperation.Status.valueOf(row.getString("status")),
                 row.getInteger("attempts"), row.getString("last_failure"),

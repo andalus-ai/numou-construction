@@ -20,7 +20,10 @@ import tech.kayys.numou.construction.domain.boq.BoqRevisionSnapshot;
 import tech.kayys.numou.construction.spi.idempotency.TransactionalCommandContext;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -327,6 +330,129 @@ class PgConsultancyOperationsIntegrationTest {
                    SET title = 'tampered'
                  WHERE tenant_id = $1 AND history_id = $2
                 """).execute(Tuple.of(tenant, entry.historyId())).await().indefinitely());
+    }
+
+
+    @Test
+    void acceptedDeliverableCannotBeUpdatedOrDeletedAtDatabaseLevel() {
+        String tenant = "consultancy-accepted-immutable-" + UUID.randomUUID();
+        ConsultancyEngagement engagement = newEngagement("ENG-" + UUID.randomUUID());
+        ConsultancyDeliverable draft = ConsultancyDeliverable.create(
+                ConsultancyEngagementId.of(engagement.id().value()),
+                engagement.clientOrganizationId(), engagement.consultantOrganizationId(),
+                "IMM-01", "Approved report", "Approved revision content");
+        runner.inTransaction(context -> context.consultancy().saveEngagement(tenant, engagement)
+                .flatMap(ignored -> context.consultancy().saveDeliverable(tenant, draft)))
+                .await().indefinitely();
+        runner.inTransaction(context -> context.consultancy().findDeliverable(tenant, draft.id())
+                .map(found -> found.orElseThrow())
+                .invoke(ConsultancyDeliverable::submit)
+                .flatMap(updated -> context.consultancy().updateDeliverable(tenant, updated)))
+                .await().indefinitely();
+        ConsultancyDeliverable accepted = runner.inTransaction(context ->
+                context.consultancy().findDeliverable(tenant, draft.id())
+                        .map(found -> found.orElseThrow())
+                        .invoke(value -> value.accept(engagement.clientOrganizationId(), "Approved"))
+                        .flatMap(updated -> context.consultancy().updateDeliverable(tenant, updated)))
+                .await().indefinitely();
+        assertEquals(ConsultancyDeliverableStatus.ACCEPTED, accepted.status());
+
+        assertThrows(RuntimeException.class, () -> pool.preparedQuery("""
+                UPDATE construction_consultancy_deliverable
+                   SET title = 'Tampered after acceptance'
+                 WHERE tenant_id = $1 AND deliverable_id = $2
+                """).execute(Tuple.of(tenant, draft.id().value())).await().indefinitely());
+        assertThrows(RuntimeException.class, () -> pool.preparedQuery("""
+                DELETE FROM construction_consultancy_deliverable
+                 WHERE tenant_id = $1 AND deliverable_id = $2
+                """).execute(Tuple.of(tenant, draft.id().value())).await().indefinitely());
+
+        Row persisted = pool.preparedQuery("""
+                SELECT title, description, revision, status
+                  FROM construction_consultancy_deliverable
+                 WHERE tenant_id = $1 AND deliverable_id = $2
+                """).execute(Tuple.of(tenant, draft.id().value())).await().indefinitely().iterator().next();
+        assertEquals("Approved report", persisted.getString("title"));
+        assertEquals("Approved revision content", persisted.getString("description"));
+        assertEquals(1, persisted.getInteger("revision"));
+        assertEquals("ACCEPTED", persisted.getString("status"));
+    }
+
+    @Test
+    void concurrentAcceptAndRejectCanProduceOnlyOneWinningTransition() {
+        String tenant = "consultancy-review-race-" + UUID.randomUUID();
+        ConsultancyEngagement engagement = newEngagement("ENG-" + UUID.randomUUID());
+        ConsultancyDeliverable draft = ConsultancyDeliverable.create(
+                ConsultancyEngagementId.of(engagement.id().value()),
+                engagement.clientOrganizationId(), engagement.consultantOrganizationId(),
+                "RACE-01", "Review report", "Submitted report content");
+        runner.inTransaction(context -> context.consultancy().saveEngagement(tenant, engagement)
+                .flatMap(ignored -> context.consultancy().saveDeliverable(tenant, draft)))
+                .await().indefinitely();
+        runner.inTransaction(context -> context.consultancy().findDeliverable(tenant, draft.id())
+                .map(found -> found.orElseThrow())
+                .invoke(ConsultancyDeliverable::submit)
+                .flatMap(updated -> context.consultancy().updateDeliverable(tenant, updated)))
+                .await().indefinitely();
+
+        // Both transactions must read SUBMITTED before either is allowed to issue its CAS update.
+        CompletableFuture<Void> bothTransactionsRead = new CompletableFuture<>();
+        AtomicInteger readers = new AtomicInteger();
+        Uni<Optional<ConsultancyDeliverable>> accept = runner.inTransaction(context ->
+                context.consultancy().findDeliverable(tenant, draft.id()).flatMap(found -> {
+                    ConsultancyDeliverable value = found.orElseThrow();
+                    if (readers.incrementAndGet() == 2) bothTransactionsRead.complete(null);
+                    return Uni.createFrom().completionStage(bothTransactionsRead).flatMap(ignored -> {
+                        value.accept(engagement.clientOrganizationId(), "Accepted by reviewer");
+                        return context.consultancy().updateDeliverable(tenant, value)
+                                .flatMap(saved -> context.consultancy().appendDeliverableHistory(tenant,
+                                        new ConsultancyDeliverableHistoryEntry(
+                                                UUID.randomUUID(), saved.id().value(), saved.engagementId().value(),
+                                                saved.revision(), saved.status(),
+                                                ConsultancyDeliverableHistoryEntry.Action.ACCEPTED,
+                                                saved.title(), saved.description(), saved.reviewedByOrganizationId(),
+                                                saved.reviewComment(), UUID.randomUUID(), Instant.now()))
+                                        .replaceWith(saved));
+                    });
+                })).map(Optional::of).onFailure().recoverWithItem(Optional.empty());
+        Uni<Optional<ConsultancyDeliverable>> reject = runner.inTransaction(context ->
+                context.consultancy().findDeliverable(tenant, draft.id()).flatMap(found -> {
+                    ConsultancyDeliverable value = found.orElseThrow();
+                    if (readers.incrementAndGet() == 2) bothTransactionsRead.complete(null);
+                    return Uni.createFrom().completionStage(bothTransactionsRead).flatMap(ignored -> {
+                        value.reject(engagement.clientOrganizationId(), "Rejected by reviewer");
+                        return context.consultancy().updateDeliverable(tenant, value)
+                                .flatMap(saved -> context.consultancy().appendDeliverableHistory(tenant,
+                                        new ConsultancyDeliverableHistoryEntry(
+                                                UUID.randomUUID(), saved.id().value(), saved.engagementId().value(),
+                                                saved.revision(), saved.status(),
+                                                ConsultancyDeliverableHistoryEntry.Action.REJECTED,
+                                                saved.title(), saved.description(), saved.reviewedByOrganizationId(),
+                                                saved.reviewComment(), UUID.randomUUID(), Instant.now()))
+                                        .replaceWith(saved));
+                    });
+                })).map(Optional::of).onFailure().recoverWithItem(Optional.empty());
+
+        var outcomes = Uni.combine().all().unis(accept, reject).asTuple().await().indefinitely();
+        assertEquals(1, (outcomes.getItem1().isPresent() ? 1 : 0)
+                + (outcomes.getItem2().isPresent() ? 1 : 0),
+                "exactly one competing review transition must commit");
+
+        Row persisted = pool.preparedQuery("""
+                SELECT status, review_comment
+                  FROM construction_consultancy_deliverable
+                 WHERE tenant_id = $1 AND deliverable_id = $2
+                """).execute(Tuple.of(tenant, draft.id().value())).await().indefinitely().iterator().next();
+        assertTrue("ACCEPTED".equals(persisted.getString("status"))
+                || "REJECTED".equals(persisted.getString("status")));
+        Row history = pool.preparedQuery("""
+                SELECT count(*) AS n
+                  FROM construction_consultancy_deliverable_history
+                 WHERE tenant_id = $1 AND deliverable_id = $2
+                   AND action IN ('ACCEPTED', 'REJECTED')
+                """).execute(Tuple.of(tenant, draft.id().value())).await().indefinitely().iterator().next();
+        assertEquals(1L, history.getLong("n"),
+                "the losing transaction must not append a second review history entry");
     }
 
     private static ConsultancyEngagement newEngagement(String number) {
