@@ -98,3 +98,14 @@ The new `VariationProposalStore` SPI defines the persistence boundary:
 - adapters must execute writes in the caller's command transaction and use the established transactional outbox for externally visible events.
 
 This milestone adds the domain lifecycle guards and the persistence contract only. It does not claim that a PostgreSQL adapter, schema migration, command handler, reviewer authorization policy, or outbox event mapper has been implemented. Those pieces must be delivered together in the next persistence/application milestone; do not wire the SPI to an in-memory or non-transactional production fallback.
+
+## PostgreSQL proposal-history schema (M05.3.4 foundation)
+
+Migration `V20261225_01__construction_variation_proposal_history.sql` introduces tenant-scoped storage primitives:
+
+- `construction_variation_proposal_head` is the per-tenant/per-change-order serialization point. Writers lock this row, compare the expected current revision ID, append the next numbered revision, and update the head in one transaction.
+- `construction_variation_proposal_revision` and `construction_variation_proposal_line` are append-only snapshots. Revision numbers and IDs are unique within the tenant/change order; supersession references remain within that same scope.
+- `construction_variation_line_decision` records reviewer decisions against an exact immutable line and revision. Idempotency keys are unique per tenant, and reviewer identity is mandatory.
+- Foreign keys use tenant and aggregate identifiers together to prevent cross-tenant references. No foreign key is guessed for the existing ChangeOrder table because its authoritative physical persistence mapping has not been verified.
+
+The schema is a persistence foundation, not a claim that the PostgreSQL adapter is complete. Adapter writes must use the caller-owned transaction, lock the head row for revision compare-and-set, verify idempotency fingerprints before treating a retry as successful, validate the current revision before decisions, and insert corresponding outbox events on the same connection. The migration does not create an alternate outbox or command transaction mechanism. Do not deploy it until the adapter and migration execution plan are reviewed together.
