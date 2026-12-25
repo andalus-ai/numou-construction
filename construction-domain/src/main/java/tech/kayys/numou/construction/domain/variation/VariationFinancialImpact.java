@@ -31,7 +31,7 @@ public record VariationFinancialImpact(
     ) {
         Objects.requireNonNull(quantityDelta, "Quantity delta cannot be null");
         Objects.requireNonNull(unitRate, "Unit rate cannot be null");
-        if (rateUnit == null || rateUnit.isBlank()) {
+        if (unitRate.signum() < 0) {\n            throw new IllegalArgumentException("Unit rate cannot be negative");\n        }\n        Objects.requireNonNull(currency, "Impact currency cannot be null");\n        if (rateUnit == null || rateUnit.isBlank()) {
             throw new IllegalArgumentException("Rate unit cannot be blank");
         }
         if (quantityUnit == null || !quantityUnit.trim().equals(rateUnit.trim())) {
