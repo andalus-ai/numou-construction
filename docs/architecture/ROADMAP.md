@@ -98,6 +98,18 @@ This is the intended ownership model. The current Maven graph must be checked ag
 **M1.5 status:** see [CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md](CONSULTANCY-EVIDENCE-VERSION-CONTRACT.md) and [ADR-0002](ADR-0002-consultancy-evidence-freeze.md). Revision-pinned Document links and durable saga revision identity are implemented. The cross-capability race protocol is specified and its enqueue/submit barrier is implemented. Immutable history snapshots, worker crash/recovery proof, host authorization verification, and executed PostgreSQL/CI tests remain open.
 
 **Exit:** complete lifecycle tests against in-memory and PostgreSQL adapters, including authorization, replay, immutable deliverable revisions, and exact-version evidence links.
+- [x] Consultancy engagement creation now appends `ConsultancyEngagement.Created` to the transactional outbox in the same transaction as the aggregate write and idempotency outcome.
+- [x] Add an opt-in PostgreSQL integration test proving command replay returns the original receipt and does not duplicate the creation event.
+- [x] Add `executeAuthorized(...)` so authorization runs before idempotency reservation/replay; migrate all consultancy write handlers to it.
+- [x] Add executor tests proving completed replays still authorize and authorization denial prevents replay/action.
+- [ ] Audit every non-consultancy caller of the compatibility `execute(...)` API and migrate any authorization-sensitive command.
+- [ ] Complete tenant-scoped authorization integration tests for engagement and deliverable commands.
+- [ ] Verify create, scope revision, submit, review, reject, resubmit, accept, and close transitions end-to-end.
+- [ ] Ensure immutable deliverable revisions and evidence links.
+- [ ] Verify transactional persistence, idempotency, and durable event publication for every lifecycle transition.
+- [ ] Add concurrency and replay tests for competing reviewers and duplicate commands.
+
+**Exit:** complete lifecycle tests against in-memory and PostgreSQL adapters, including authorization and replay. The creation-outbox PostgreSQL test remains opt-in and has not yet been executed; this M1.2 slice adds executor-level authorization/replay tests.
 
 ### M2 — Indonesian compliance profiles
 

@@ -43,7 +43,7 @@ The Maven reactor separates:
 - `construction-adapter`: persistence and infrastructure adapters.
 - `bom`: Construction-owned dependency version alignment (`numou-construction-bom`).
 
-The intended dependency direction is inward: adapters implement ports; application coordinates domain behavior; domain remains independent of frameworks, databases, brokers, and transport protocols.
+The intended dependency direction is inward: adapters implement ports; application coordinates domain behavior; domain remains independent of frameworks, databases, brokers, and transport protocols. Security-sensitive commands must re-authorize every idempotent replay; see [the idempotency authorization contract](docs/architecture/IDEMPOTENCY-AUTHORIZATION.md).
 
 ## Build and verification
 
