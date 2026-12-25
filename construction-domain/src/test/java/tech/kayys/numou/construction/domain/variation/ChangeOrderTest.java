@@ -88,6 +88,34 @@ class ChangeOrderTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+
+    @Test
+    void shouldCalculateCurrencyAwareVariationImpactOnlyWithMatchingUnits() {
+        var changeOrder = createChangeOrder();
+        var item = ChangeOrderItem.create(changeOrder.id().value(), UUID.randomUUID(),
+                VariationType.ADD_QUANTITY, BigDecimal.valueOf(50), BigDecimal.valueOf(2_000_000),
+                "m3", "m3", java.util.Currency.getInstance("IDR"), "Extra excavation");
+
+        assertThat(item.financialImpact().amount()).isEqualByComparingTo("100000000");
+        assertThat(item.financialImpact().currency()).isEqualTo(java.util.Currency.getInstance("IDR"));
+        assertThat(item.financialImpact().quantityUnit()).isEqualTo("m3");
+    }
+
+    @Test
+    void shouldRejectMismatchedQuantityAndRateUnits() {
+        assertThatThrownBy(() -> ChangeOrderItem.create(UUID.randomUUID(), UUID.randomUUID(),
+                VariationType.ADD_QUANTITY, BigDecimal.ONE, BigDecimal.TEN,
+                "m3", "hour", java.util.Currency.getInstance("IDR"), "Invalid basis"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void legacyUnpricedItemMustNotBeUsedAsCurrencyAwareImpact() {
+        var item = ChangeOrderItem.create(UUID.randomUUID(), UUID.randomUUID(),
+                VariationType.ADD_QUANTITY, BigDecimal.ONE, BigDecimal.TEN, "Legacy");
+        assertThatThrownBy(item::financialImpact).isInstanceOf(IllegalStateException.class);
+    }
+
     private ChangeOrder createChangeOrder() {
         return ChangeOrder.create(UUID.randomUUID(), "CO-TEST", "Test variation",
                 ChangeOrderType.OTHER, "Test reason");
