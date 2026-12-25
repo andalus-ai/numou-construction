@@ -42,17 +42,33 @@ public final class VariationProposalCommandService {
             access.requireCanRevise(changeOrderId, commandContext.actorId());
             aggregate.assertProposalRevisionAllowed(changeOrderId);
             var store = tx.variationProposals();
-            return store.findCurrent(commandContext.tenantId(), changeOrderId)
-                    .onItem().transformToUni(current -> {
-                        VariationProposalRevision revision = current
-                                .map(previous -> VariationProposalRevision.revise(aggregate, previous, snapshot))
-                                .orElseGet(() -> VariationProposalRevision.initial(aggregate, snapshot));
-                        UUID expected = current.map(VariationProposalRevision::revisionId).orElse(null);
-                        return store.appendRevision(commandContext.tenantId(), revision, expected, idempotencyKey)
-                                .onItem().transform(appended -> {
-                                    if (!appended) throw new IllegalStateException(
-                                            "Proposal revision was not appended; refresh and retry with a new command key");
-                                    return revision;
+            return store.findRevisionByIdempotencyKey(commandContext.tenantId(), idempotencyKey)
+                    .onItem().transformToUni(replay -> {
+                        if (replay.isPresent()) {
+                            VariationProposalRevision persisted = replay.orElseThrow();
+                            if (!persisted.changeOrderId().equals(changeOrderId)
+                                    || !persisted.lines().equals(snapshot)) {
+                                throw new IllegalStateException(
+                                        "Idempotency key was already used for a different proposal payload");
+                            }
+                            return Uni.createFrom().item(persisted);
+                        }
+                        return store.findCurrent(commandContext.tenantId(), changeOrderId)
+                                .onItem().transformToUni(current -> {
+                                    VariationProposalRevision revision = current
+                                            .map(previous -> VariationProposalRevision.revise(aggregate, previous, snapshot))
+                                            .orElseGet(() -> VariationProposalRevision.initial(aggregate, snapshot));
+                                    UUID expected = current.map(VariationProposalRevision::revisionId).orElse(null);
+                                    return store.appendRevision(commandContext.tenantId(), revision, expected, idempotencyKey)
+                                            .onItem().transformToUni(appended -> {
+                                                if (!appended) throw new IllegalStateException(
+                                                        "Proposal revision was not appended; the key may have been reused with a different payload or the proposal changed");
+                                                // Read the persisted snapshot so concurrent retries return the
+                                                // original revision identity, not a newly generated local one.
+                                                return store.findRevisionByIdempotencyKey(commandContext.tenantId(), idempotencyKey)
+                                                        .onItem().transform(saved -> saved.orElseThrow(() ->
+                                                                new IllegalStateException("Committed proposal revision could not be reloaded")));
+                                            });
                                 });
                     });
         });

@@ -57,6 +57,11 @@ public final class PgVariationProposalStore implements VariationProposalStore {
               FROM construction_variation_proposal_revision
              WHERE tenant_id = $1 AND idempotency_key = $2
             """;
+    private static final String FIND_REVISION_BY_KEY = """
+            SELECT revision_id, change_order_id, revision_number, supersedes_revision_id, created_at
+              FROM construction_variation_proposal_revision
+             WHERE tenant_id = $1 AND idempotency_key = $2
+            """;
     private static final String FIND_DECISION_KEY = """
             SELECT revision_id, line_id, reviewer_id, request_fingerprint
               FROM construction_variation_line_decision
@@ -128,6 +133,18 @@ public final class PgVariationProposalStore implements VariationProposalStore {
     }
 
     @Override
+    public Uni<Optional<VariationProposalRevision>> findRevisionByIdempotencyKey(
+            String tenantId, String idempotencyKey) {
+        requireTenant(tenantId);
+        requireText(idempotencyKey, "idempotencyKey");
+        return connection.preparedQuery(FIND_REVISION_BY_KEY)
+                .execute(Tuple.of(tenantId, idempotencyKey))
+                .flatMap(rows -> rows.iterator().hasNext()
+                        ? loadRevision(tenantId, rows.iterator().next()).map(Optional::of)
+                        : Uni.createFrom().item(Optional.empty()));
+    }
+
+    @Override
     public Uni<List<VariationProposalRevision>> listRevisions(String tenantId, UUID changeOrderId) {
         requireTenant(tenantId);
         Objects.requireNonNull(changeOrderId, "changeOrderId");
@@ -156,8 +173,7 @@ public final class PgVariationProposalStore implements VariationProposalStore {
                 .flatMap(existing -> {
                     if (existing.iterator().hasNext()) {
                         Row row = existing.iterator().next();
-                        return Uni.createFrom().item(revision.revisionId().equals(row.getUUID("revision_id"))
-                                && fingerprint.equals(row.getString("request_fingerprint")));
+                        return Uni.createFrom().item(fingerprint.equals(row.getString("request_fingerprint")));
                     }
                     return connection.preparedQuery(ENSURE_HEAD).execute(Tuple.of(tenantId, revision.changeOrderId()))
                             .flatMap(ignored -> connection.preparedQuery(LOCK_HEAD)
@@ -172,8 +188,7 @@ public final class PgVariationProposalStore implements VariationProposalStore {
                                         .flatMap(retry -> {
                                             if (retry.iterator().hasNext()) {
                                                 Row row = retry.iterator().next();
-                                                return Uni.createFrom().item(revision.revisionId().equals(row.getUUID("revision_id"))
-                                                        && fingerprint.equals(row.getString("request_fingerprint")));
+                                                return Uni.createFrom().item(fingerprint.equals(row.getString("request_fingerprint")));
                                             }
                                             if (!Objects.equals(currentId, expectedCurrentRevisionId)
                                                     || revision.revisionNumber() != currentNumber + 1
@@ -318,10 +333,11 @@ public final class PgVariationProposalStore implements VariationProposalStore {
     }
 
     private static String fingerprint(VariationProposalRevision revision) {
+        // Exclude generated revision identity and timestamp: retries of the same
+        // semantic command must match even when the application reconstructs them.
         StringBuilder value = new StringBuilder()
-                .append(revision.revisionId()).append('|').append(revision.changeOrderId()).append('|')
-                .append(revision.revisionNumber()).append('|').append(revision.supersedesRevisionId()).append('|')
-                .append(revision.createdAt());
+                .append(revision.changeOrderId()).append('|')
+                .append(revision.revisionNumber()).append('|').append(revision.supersedesRevisionId());
         revision.lines().stream().sorted((a, b) -> a.lineId().compareTo(b.lineId())).forEach(line ->
                 value.append('|').append(line.lineId()).append(':').append(line.sourceChangeOrderItemId())
                         .append(':').append(line.proposedAmount().stripTrailingZeros().toPlainString())

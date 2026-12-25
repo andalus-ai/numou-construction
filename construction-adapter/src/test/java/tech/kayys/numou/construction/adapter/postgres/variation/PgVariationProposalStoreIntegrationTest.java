@@ -74,6 +74,36 @@ class PgVariationProposalStoreIntegrationTest {
                 tenant, changeOrderId, key));
     }
 
+ 
+    @Test
+    void semanticRetryWithReconstructedRevisionReturnsOriginalPersistedRevision() {
+        String tenant = "variation-semantic-replay-" + UUID.randomUUID();
+        UUID changeOrderId = UUID.randomUUID();
+        UUID lineId = UUID.randomUUID();
+        UUID sourceItemId = UUID.randomUUID();
+        String key = "semantic-replay-" + UUID.randomUUID();
+        VariationProposalLine line = new VariationProposalLine(lineId, sourceItemId,
+                new BigDecimal("125.00"), Currency.getInstance("IDR"), "Additional work");
+        VariationProposalRevision firstAttempt = new VariationProposalRevision(
+                UUID.randomUUID(), changeOrderId, 1, null, List.of(line), Instant.now());
+        assertTrue(runner.inTransaction(context -> context.variationProposals()
+                .appendRevision(tenant, firstAttempt, null, key)).await().indefinitely());
+
+        VariationProposalRevision retryAttempt = new VariationProposalRevision(
+                UUID.randomUUID(), changeOrderId, 1, null, List.of(line), Instant.now().plusSeconds(30));
+        assertTrue(runner.inTransaction(context -> context.variationProposals()
+                .appendRevision(tenant, retryAttempt, null, key)).await().indefinitely());
+
+        var replay = runner.inTransaction(context -> context.variationProposals()
+                .findRevisionByIdempotencyKey(tenant, key)).await().indefinitely();
+        assertTrue(replay.isPresent());
+        assertEquals(firstAttempt.revisionId(), replay.orElseThrow().revisionId());
+        assertEquals(1L, count("SELECT count(*) FROM construction_variation_proposal_revision WHERE tenant_id=$1 AND idempotency_key=$2",
+                tenant, key));
+        assertEquals(1L, count("SELECT count(*) FROM construction_outbox_event WHERE tenant_id=$1 AND aggregate_id=$2 AND event_type='VariationProposalRevisionAppended'",
+                tenant, changeOrderId));
+    }
+
     @Test
     void revisionCompareAndSetAllowsOnlyExpectedSuccessor() {
         String tenant = "variation-cas-" + UUID.randomUUID();
