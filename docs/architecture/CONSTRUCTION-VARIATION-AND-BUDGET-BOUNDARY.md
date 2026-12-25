@@ -82,3 +82,19 @@ The domain now provides immutable proposal snapshots and line-level decision rec
 These are immutable domain contracts, not yet a complete application workflow. The application layer must persist revisions and decisions transactionally, enforce one active/superseding revision under concurrency, authorize reviewers, and publish decisions through the established outbox. The existing ChangeOrder aggregate lifecycle is not yet wired to these records; do not infer that creating a revision or line decision changes the aggregate status, contract baseline, or budget.
 
 A revised proposal is a new snapshot, not an update to an approved revision. Any policy allowing resubmission after rejection or superseding an approved proposal must be explicit and auditable. Budget commitment creation remains a separate command owned by `numou-budget`.
+
+
+## Lifecycle integration and persistence contract (M05.3.3)
+
+Proposal creation and revision now require the owning `ChangeOrder` aggregate. The aggregate rejects proposal writes when the proposal belongs to another change order or the change order is already APPROVED, APPLIED, REJECTED, or CANCELLED. A revision is therefore not an implicit reopen operation. A future explicit reopen/resubmission command must define its own authorization, event, and audit semantics.
+
+Line-level reviewer decisions are accepted only while the owning change order is UNDER_REVIEW and only for a line in the referenced revision. Full approval must equal the proposal amount; partial approval must be strictly positive and lower than the proposal amount; rejected lines approve zero. This keeps the line decision distinct from the aggregate's final approval decision.
+
+The new `VariationProposalStore` SPI defines the persistence boundary:
+- revisions are append-only snapshots;
+- appending a revision is a compare-and-set against the expected current revision ID (null for the initial revision), preventing concurrent writers from silently allocating the same next revision;
+- a decision must target the current revision and carry a reviewer identity and idempotency key;
+- every operation is tenant-scoped, with tenant identity sourced from trusted runtime scope rather than user input;
+- adapters must execute writes in the caller's command transaction and use the established transactional outbox for externally visible events.
+
+This milestone adds the domain lifecycle guards and the persistence contract only. It does not claim that a PostgreSQL adapter, schema migration, command handler, reviewer authorization policy, or outbox event mapper has been implemented. Those pieces must be delivered together in the next persistence/application milestone; do not wire the SPI to an in-memory or non-transactional production fallback.
