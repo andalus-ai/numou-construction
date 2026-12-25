@@ -1,6 +1,7 @@
 package tech.kayys.numou.construction.domain.variation;
 
 import tech.kayys.numou.construction.domain.variation.event.ChangeOrderApproved;
+import tech.kayys.numou.construction.domain.variation.event.ChangeOrderApplied;
 import tech.kayys.numou.construction.domain.variation.event.ChangeOrderCancelled;
 import tech.kayys.numou.construction.domain.variation.event.ChangeOrderCreated;
 import tech.kayys.numou.construction.domain.variation.event.ChangeOrderRejected;
@@ -54,6 +55,13 @@ public final class ChangeOrder extends AbstractAggregateRoot<ChangeOrderId> {
         }
         status = ChangeOrderStatus.APPROVED;
         raise(new ChangeOrderApproved(UUID.randomUUID(), Instant.now(), id().value(), projectId));
+    }
+
+    /** Makes an approved variation effective; approval alone does not change the contract baseline. */
+    public void apply() {
+        requireStatus(ChangeOrderStatus.APPROVED);
+        status = ChangeOrderStatus.APPLIED;
+        raise(new ChangeOrderApplied(UUID.randomUUID(), Instant.now(), id().value(), projectId));
     }
 
     public void reject(String rejectionReason) {
