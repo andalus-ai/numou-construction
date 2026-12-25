@@ -73,3 +73,10 @@ Read [AGENTS.md](AGENTS.md) before making changes. Architecture decisions, curre
 ## Product direction
 
 Construction is conventional-by-default and supports optional jurisdictional and contractual profiles. Indonesian compliance requirements and Sharia Istisna' contract governance are additive profiles; neither may be imposed on conventional construction engagements.
+
+
+## Project extension integration
+
+Construction remains the owner of BOQ, quantity surveying, site execution, construction-specific WBS semantics, contracts, variations, claims, certifications, HSE, QA/QC and handover. Generic project identity and lifecycle remain owned by [Numou Project](https://github.com/andalus-ai/numou-project).
+
+When integrating with Project, consume its published public SPI (including the neutral extension descriptor and project-to-extension resource reference) only after verifying artifact publication and clean external Maven resolution. Construction owns the referenced site/BOQ/contract aggregates and their state; Project stores at most a neutral link. Do not add Construction fields to Project aggregates, depend on Project private implementation classes, or share persistence tables. Removing a link must not cascade-delete a Construction resource. Tenant and actor authorization must be enforced using trusted runtime context.
