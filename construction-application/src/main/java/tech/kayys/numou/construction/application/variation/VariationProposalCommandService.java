@@ -36,10 +36,10 @@ public final class VariationProposalCommandService {
         requireKey(idempotencyKey);
         commandContext.validate();
         return transactions.inTransaction(tx -> {
-            var access = commandContext.changeOrders(tx);
+            var access = tx.changeOrders();
             ChangeOrder aggregate = Objects.requireNonNull(
-                    access.findForUpdate(changeOrderId), "Change order not found");
-            access.requireCanRevise(changeOrderId, commandContext.actorId());
+                    access.findForUpdate(commandContext.tenantId(), changeOrderId), "Change order not found");
+            access.requireCanRevise(commandContext.tenantId(), changeOrderId, commandContext.actorId());
             aggregate.assertProposalRevisionAllowed(changeOrderId);
             var store = tx.variationProposals();
             return store.findRevisionByIdempotencyKey(commandContext.tenantId(), idempotencyKey)
@@ -84,10 +84,10 @@ public final class VariationProposalCommandService {
         requireKey(idempotencyKey);
         commandContext.validate();
         return transactions.inTransaction(tx -> {
-            var access = commandContext.changeOrders(tx);
+            var access = tx.changeOrders();
             ChangeOrder aggregate = Objects.requireNonNull(
-                    access.findForUpdate(changeOrderId), "Change order not found");
-            access.requireCanReview(changeOrderId, commandContext.actorId());
+                    access.findForUpdate(commandContext.tenantId(), changeOrderId), "Change order not found");
+            access.requireCanReview(commandContext.tenantId(), changeOrderId, commandContext.actorId());
             aggregate.assertProposalDecisionAllowed(changeOrderId);
             var store = tx.variationProposals();
             return store.findCurrent(commandContext.tenantId(), changeOrderId)
