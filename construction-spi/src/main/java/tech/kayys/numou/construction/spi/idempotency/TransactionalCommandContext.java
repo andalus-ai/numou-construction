@@ -9,6 +9,9 @@ import tech.kayys.numou.construction.domain.consultancy.ConsultancyDeliverableHi
 import tech.kayys.numou.construction.domain.boq.BoqCalculationPolicy;
 import tech.kayys.numou.construction.domain.boq.BoqRevisionSnapshot;
 import tech.kayys.numou.construction.domain.contract.ContractValue;
+import tech.kayys.numou.construction.domain.contract.ConstructionContract;
+import tech.kayys.numou.construction.domain.variation.ChangeOrder;
+import tech.kayys.numou.construction.domain.variation.ChangeOrderItem;
 import tech.kayys.numou.construction.domain.variation.ContractVariationValuationSnapshot;
 import tech.kayys.numou.construction.spi.outbox.TransactionalOutboxEvent;
 import tech.kayys.numou.construction.spi.variation.VariationProposalStore;
@@ -67,6 +70,41 @@ public interface TransactionalCommandContext {
         Uni<Void> appendAppliedValuation(String tenantId, UUID projectId, UUID contractId,
                                          UUID actorId, long expectedContractRevision,
                                          ContractVariationValuationSnapshot snapshot);
+    }
+
+    /**
+     * Transaction-bound canonical construction aggregate access. Implementations
+     * must use the command transaction's connection and tenant-scope every operation.
+     */
+    default VariationAggregateOperations variationAggregates() {
+        throw new UnsupportedOperationException(
+                "Transactional construction variation aggregate access is not implemented by this adapter");
+    }
+
+    interface VariationAggregateOperations {
+        Uni<Optional<Versioned<ConstructionContract>>> loadContractForUpdate(
+                String tenantId, UUID projectId, UUID contractId);
+        Uni<Void> insertContract(String tenantId, ConstructionContract contract);
+        Uni<Boolean> updateContractStatus(String tenantId, UUID projectId, UUID contractId,
+                                          long expectedRevision, ConstructionContract contract);
+
+        Uni<Optional<Versioned<ChangeOrder>>> loadChangeOrderForUpdate(
+                String tenantId, UUID projectId, UUID contractId, UUID changeOrderId);
+        Uni<Void> insertChangeOrder(String tenantId, ChangeOrder changeOrder);
+        Uni<Boolean> updateChangeOrderState(String tenantId, UUID projectId, UUID contractId,
+                                            long expectedRevision, ChangeOrder changeOrder);
+
+        Uni<List<ChangeOrderItem>> loadItemsForUpdate(
+                String tenantId, UUID projectId, UUID contractId, UUID changeOrderId);
+        Uni<Void> insertItem(String tenantId, UUID projectId, UUID contractId,
+                             UUID changeOrderId, ChangeOrderItem item);
+    }
+
+    record Versioned<T>(T aggregate, long revision) {
+        public Versioned {
+            java.util.Objects.requireNonNull(aggregate, "aggregate");
+            if (revision < 0) throw new IllegalArgumentException("Aggregate revision cannot be negative");
+        }
     }
 
     interface ConsultancyOperations {
