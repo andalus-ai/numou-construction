@@ -54,6 +54,7 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
     private final ConsultancyOperations consultancyOperations;
     private final VariationProposalStore variationProposalStore;
     private final VariationApplicationOperations variationApplicationOperations;
+    private final VariationAggregateOperations variationAggregateOperations;
 
     public PgTransactionalCommandContext(SqlConnection connection,
                                          BoqRevisionOperations boqRevisionOperations) {
@@ -70,11 +71,21 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
                                          BoqRevisionOperations boqRevisionOperations,
                                          ConsultancyOperations consultancyOperations,
                                          VariationApplicationOperations variationApplicationOperations) {
+        this(connection, boqRevisionOperations, consultancyOperations,
+                variationApplicationOperations, null);
+    }
+
+    public PgTransactionalCommandContext(SqlConnection connection,
+                                         BoqRevisionOperations boqRevisionOperations,
+                                         ConsultancyOperations consultancyOperations,
+                                         VariationApplicationOperations variationApplicationOperations,
+                                         VariationAggregateOperations variationAggregateOperations) {
         this.connection = Objects.requireNonNull(connection, "connection");
         this.boqRevisionOperations = Objects.requireNonNull(boqRevisionOperations, "boqRevisionOperations");
         this.consultancyOperations = consultancyOperations;
         this.variationProposalStore = new PgVariationProposalStore(connection);
         this.variationApplicationOperations = variationApplicationOperations;
+        this.variationAggregateOperations = variationAggregateOperations;
     }
 
     @Override
@@ -139,11 +150,22 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
     @Override
     public VariationProposalStore variationProposals() {
         return variationProposalStore;
+    }
+
+    @Override
     public VariationApplicationOperations variationApplications() {
         if (variationApplicationOperations == null) {
             return TransactionalCommandContext.super.variationApplications();
         }
         return variationApplicationOperations;
+    }
+
+    @Override
+    public VariationAggregateOperations variationAggregates() {
+        if (variationAggregateOperations == null) {
+            return TransactionalCommandContext.super.variationAggregates();
+        }
+        return variationAggregateOperations;
     }
 
     @Override
