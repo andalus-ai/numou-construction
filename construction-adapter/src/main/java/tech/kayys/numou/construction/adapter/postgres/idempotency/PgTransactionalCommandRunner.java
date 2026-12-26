@@ -25,6 +25,7 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
     private final PgBoqRevisionOperationsFactory boqOperationsFactory;
     private final PgConsultancyOperationsFactory consultancyOperationsFactory;
     private final PgVariationApplicationOperationsFactory variationApplicationOperationsFactory;
+    private final PgChangeOrderCommandAccessFactory changeOrderCommandAccessFactory;
 
     public PgTransactionalCommandRunner(PgPool pool,
                                         PgBoqRevisionOperationsFactory boqOperationsFactory) {
@@ -41,10 +42,20 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
                                         PgBoqRevisionOperationsFactory boqOperationsFactory,
                                         PgConsultancyOperationsFactory consultancyOperationsFactory,
                                         PgVariationApplicationOperationsFactory variationApplicationOperationsFactory) {
+        this(pool, boqOperationsFactory, consultancyOperationsFactory,
+                variationApplicationOperationsFactory, null);
+    }
+
+    public PgTransactionalCommandRunner(PgPool pool,
+                                        PgBoqRevisionOperationsFactory boqOperationsFactory,
+                                        PgConsultancyOperationsFactory consultancyOperationsFactory,
+                                        PgVariationApplicationOperationsFactory variationApplicationOperationsFactory,
+                                        PgChangeOrderCommandAccessFactory changeOrderCommandAccessFactory) {
         this.pool = Objects.requireNonNull(pool, "pool");
         this.boqOperationsFactory = Objects.requireNonNull(boqOperationsFactory, "boqOperationsFactory");
         this.consultancyOperationsFactory = consultancyOperationsFactory;
         this.variationApplicationOperationsFactory = variationApplicationOperationsFactory;
+        this.changeOrderCommandAccessFactory = changeOrderCommandAccessFactory;
     }
 
     @Override
@@ -57,7 +68,9 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
                     consultancyOperationsFactory == null
                             ? null : consultancyOperationsFactory.create(connection),
                     variationApplicationOperationsFactory == null
-                            ? null : variationApplicationOperationsFactory.create(connection));
+                            ? null : variationApplicationOperationsFactory.create(connection),
+                    changeOrderCommandAccessFactory == null
+                            ? null : changeOrderCommandAccessFactory.create(connection));
             Uni<T> result = work.apply(context);
             if (result == null) {
                 return Uni.createFrom().failure(
