@@ -5,7 +5,6 @@ import tech.kayys.numou.construction.domain.variation.ChangeOrder;
 import tech.kayys.numou.construction.domain.variation.VariationLineApproval;
 import tech.kayys.numou.construction.domain.variation.VariationProposalLine;
 import tech.kayys.numou.construction.domain.variation.VariationProposalRevision;
-import tech.kayys.numou.construction.spi.idempotency.TransactionalCommandContext;
 import tech.kayys.numou.construction.spi.idempotency.TransactionalCommandRunner;
 
 import java.math.BigDecimal;
@@ -37,40 +36,46 @@ public final class VariationProposalCommandService {
         commandContext.validate();
         return transactions.inTransaction(tx -> {
             var access = tx.changeOrders();
-            ChangeOrder aggregate = Objects.requireNonNull(
-                    access.findForUpdate(commandContext.tenantId(), changeOrderId), "Change order not found");
-            access.requireCanRevise(commandContext.tenantId(), changeOrderId, commandContext.actorId());
-            aggregate.assertProposalRevisionAllowed(changeOrderId);
             var store = tx.variationProposals();
-            return store.findRevisionByIdempotencyKey(commandContext.tenantId(), idempotencyKey)
-                    .onItem().transformToUni(replay -> {
-                        if (replay.isPresent()) {
-                            VariationProposalRevision persisted = replay.orElseThrow();
-                            if (!persisted.changeOrderId().equals(changeOrderId)
-                                    || !persisted.lines().equals(snapshot)) {
-                                throw new IllegalStateException(
-                                        "Idempotency key was already used for a different proposal payload");
-                            }
-                            return Uni.createFrom().item(persisted);
-                        }
-                        return store.findCurrent(commandContext.tenantId(), changeOrderId)
-                                .onItem().transformToUni(current -> {
-                                    VariationProposalRevision revision = current
-                                            .map(previous -> VariationProposalRevision.revise(aggregate, previous, snapshot))
-                                            .orElseGet(() -> VariationProposalRevision.initial(aggregate, snapshot));
-                                    UUID expected = current.map(VariationProposalRevision::revisionId).orElse(null);
-                                    return store.appendRevision(commandContext.tenantId(), revision, expected, idempotencyKey)
-                                            .onItem().transformToUni(appended -> {
-                                                if (!appended) throw new IllegalStateException(
-                                                        "Proposal revision was not appended; the key may have been reused with a different payload or the proposal changed");
-                                                // Read the persisted snapshot so concurrent retries return the
-                                                // original revision identity, not a newly generated local one.
-                                                return store.findRevisionByIdempotencyKey(commandContext.tenantId(), idempotencyKey)
-                                                        .onItem().transform(saved -> saved.orElseThrow(() ->
-                                                                new IllegalStateException("Committed proposal revision could not be reloaded")));
-                                            });
-                                });
-                    });
+            return access.findForUpdate(commandContext.tenantId(), changeOrderId)
+                    .onItem().ifNull().failWith(() -> new IllegalStateException("Change order not found"))
+                    .onItem().transformToUni(aggregate ->
+                            access.requireCanRevise(commandContext.tenantId(), changeOrderId, commandContext.actorId())
+                                    .onItem().transformToUni(ignored -> {
+                                        aggregate.assertProposalRevisionAllowed(changeOrderId);
+                                        return store.findRevisionByIdempotencyKey(commandContext.tenantId(), idempotencyKey)
+                                                .onItem().transformToUni(replay -> {
+                                                    if (replay.isPresent()) {
+                                                        VariationProposalRevision persisted = replay.orElseThrow();
+                                                        if (!persisted.changeOrderId().equals(changeOrderId)
+                                                                || !persisted.lines().equals(snapshot)) {
+                                                            throw new IllegalStateException(
+                                                                    "Idempotency key was already used for a different proposal payload");
+                                                        }
+                                                        return Uni.createFrom().item(persisted);
+                                                    }
+                                                    return store.findCurrent(commandContext.tenantId(), changeOrderId)
+                                                            .onItem().transformToUni(current -> {
+                                                                VariationProposalRevision revision = current
+                                                                        .map(previous -> VariationProposalRevision.revise(aggregate, previous, snapshot))
+                                                                        .orElseGet(() -> VariationProposalRevision.initial(aggregate, snapshot));
+                                                                UUID expected = current.map(VariationProposalRevision::revisionId).orElse(null);
+                                                                return store.appendRevision(commandContext.tenantId(), revision,
+                                                                                expected, idempotencyKey)
+                                                                        .onItem().transformToUni(appended -> {
+                                                                            if (!appended) {
+                                                                                throw new IllegalStateException(
+                                                                                        "Proposal revision was not appended; the key may have been reused with a different payload or the proposal changed");
+                                                                            }
+                                                                            return store.findRevisionByIdempotencyKey(
+                                                                                            commandContext.tenantId(), idempotencyKey)
+                                                                                    .onItem().transform(saved -> saved.orElseThrow(() ->
+                                                                                            new IllegalStateException(
+                                                                                                    "Committed proposal revision could not be reloaded")));
+                                                                        });
+                                                            });
+                                                });
+                                    }));
         });
     }
 
@@ -85,38 +90,45 @@ public final class VariationProposalCommandService {
         commandContext.validate();
         return transactions.inTransaction(tx -> {
             var access = tx.changeOrders();
-            ChangeOrder aggregate = Objects.requireNonNull(
-                    access.findForUpdate(commandContext.tenantId(), changeOrderId), "Change order not found");
-            access.requireCanReview(commandContext.tenantId(), changeOrderId, commandContext.actorId());
-            aggregate.assertProposalDecisionAllowed(changeOrderId);
             var store = tx.variationProposals();
-            return store.findCurrent(commandContext.tenantId(), changeOrderId)
-                    .onItem().transformToUni(current -> {
-                        VariationProposalRevision revision = current.orElseThrow(
-                                () -> new IllegalStateException("No proposal revision exists"));
-                        if (!revision.revisionId().equals(revisionId)) {
-                            throw new IllegalStateException("Decision targets a stale proposal revision");
-                        }
-                        VariationProposalLine line = revision.lines().stream()
-                                .filter(candidate -> candidate.lineId().equals(lineId))
-                                .findFirst().orElseThrow(() -> new IllegalArgumentException(
-                                        "Proposal line does not exist in the current revision"));
-                        VariationLineApproval decision = VariationLineApproval.decide(
-                                aggregate, revision, line, outcome, approvedAmount, reason);
-                        return store.recordDecision(commandContext.tenantId(), changeOrderId,
-                                        decision, commandContext.actorId(), idempotencyKey)
-                                .onItem().transform(recorded -> {
-                                    if (!recorded) throw new IllegalStateException(
-                                            "Decision was not recorded; the command key may have been reused or the proposal changed");
-                                    return decision;
-                                });
-                    });
+            return access.findForUpdate(commandContext.tenantId(), changeOrderId)
+                    .onItem().ifNull().failWith(() -> new IllegalStateException("Change order not found"))
+                    .onItem().transformToUni(aggregate ->
+                            access.requireCanReview(commandContext.tenantId(), changeOrderId, commandContext.actorId())
+                                    .onItem().transformToUni(ignored -> {
+                                        aggregate.assertProposalDecisionAllowed(changeOrderId);
+                                        return store.findCurrent(commandContext.tenantId(), changeOrderId)
+                                                .onItem().transformToUni(current -> {
+                                                    VariationProposalRevision revision = current.orElseThrow(
+                                                            () -> new IllegalStateException("No proposal revision exists"));
+                                                    if (!revision.revisionId().equals(revisionId)) {
+                                                        throw new IllegalStateException(
+                                                                "Decision targets a stale proposal revision");
+                                                    }
+                                                    VariationProposalLine line = revision.lines().stream()
+                                                            .filter(candidate -> candidate.lineId().equals(lineId))
+                                                            .findFirst().orElseThrow(() -> new IllegalArgumentException(
+                                                                    "Proposal line does not exist in the current revision"));
+                                                    VariationLineApproval decision = VariationLineApproval.decide(
+                                                            aggregate, revision, line, outcome, approvedAmount, reason);
+                                                    return store.recordDecision(commandContext.tenantId(), changeOrderId,
+                                                                    decision, commandContext.actorId(), idempotencyKey)
+                                                            .onItem().transform(recorded -> {
+                                                                if (!recorded) {
+                                                                    throw new IllegalStateException(
+                                                                            "Decision was not recorded; the command key may have been reused or the proposal changed");
+                                                                }
+                                                                return decision;
+                                                            });
+                                                });
+                                    }));
         });
     }
 
     private static void requireKey(String key) {
         if (key == null || key.isBlank() || key.length() > 255) {
-            throw new IllegalArgumentException("A non-blank idempotency key of at most 255 characters is required");
+            throw new IllegalArgumentException(
+                    "A non-blank idempotency key of at most 255 characters is required");
         }
     }
 }
