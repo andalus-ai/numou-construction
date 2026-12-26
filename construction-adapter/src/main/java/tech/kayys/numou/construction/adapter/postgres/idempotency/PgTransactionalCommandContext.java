@@ -9,6 +9,7 @@ import tech.kayys.numou.construction.spi.idempotency.CommandIdempotencyStore;
 import tech.kayys.numou.construction.spi.idempotency.TransactionalCommandContext;
 import tech.kayys.numou.construction.spi.outbox.TransactionalOutboxEvent;
 import tech.kayys.numou.construction.spi.variation.VariationProposalStore;
+import tech.kayys.numou.construction.spi.variation.ChangeOrderCommandAccess;
 import tech.kayys.numou.construction.adapter.postgres.variation.PgVariationProposalStore;
 
 import java.time.Instant;
@@ -54,6 +55,7 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
     private final ConsultancyOperations consultancyOperations;
     private final VariationProposalStore variationProposalStore;
     private final VariationApplicationOperations variationApplicationOperations;
+    private final ChangeOrderCommandAccess changeOrderCommandAccess;
 
     public PgTransactionalCommandContext(SqlConnection connection,
                                          BoqRevisionOperations boqRevisionOperations) {
@@ -70,11 +72,20 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
                                          BoqRevisionOperations boqRevisionOperations,
                                          ConsultancyOperations consultancyOperations,
                                          VariationApplicationOperations variationApplicationOperations) {
+        this(connection, boqRevisionOperations, consultancyOperations, variationApplicationOperations, null);
+    }
+
+    public PgTransactionalCommandContext(SqlConnection connection,
+                                         BoqRevisionOperations boqRevisionOperations,
+                                         ConsultancyOperations consultancyOperations,
+                                         VariationApplicationOperations variationApplicationOperations,
+                                         ChangeOrderCommandAccess changeOrderCommandAccess) {
         this.connection = Objects.requireNonNull(connection, "connection");
         this.boqRevisionOperations = Objects.requireNonNull(boqRevisionOperations, "boqRevisionOperations");
         this.consultancyOperations = consultancyOperations;
         this.variationProposalStore = new PgVariationProposalStore(connection);
         this.variationApplicationOperations = variationApplicationOperations;
+        this.changeOrderCommandAccess = changeOrderCommandAccess;
     }
 
     @Override
@@ -139,6 +150,17 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
     @Override
     public VariationProposalStore variationProposals() {
         return variationProposalStore;
+    }
+
+    @Override
+    public ChangeOrderCommandAccess changeOrders() {
+        if (changeOrderCommandAccess == null) {
+            return TransactionalCommandContext.super.changeOrders();
+        }
+        return changeOrderCommandAccess;
+    }
+
+    @Override
     public VariationApplicationOperations variationApplications() {
         if (variationApplicationOperations == null) {
             return TransactionalCommandContext.super.variationApplications();
