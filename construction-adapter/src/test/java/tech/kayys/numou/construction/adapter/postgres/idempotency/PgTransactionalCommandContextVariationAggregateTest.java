@@ -51,6 +51,10 @@ class PgTransactionalCommandContextVariationAggregateTest {
         UnsupportedOperationException error = assertThrows(
                 UnsupportedOperationException.class, context::variationAggregates);
         assertTrue(error.getMessage().contains("not implemented"));
+
+        UnsupportedOperationException changeOrderError = assertThrows(
+                UnsupportedOperationException.class, context::changeOrders);
+        assertTrue(changeOrderError.getMessage().contains("not implemented"));
     }
 
     @Test
