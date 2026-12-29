@@ -87,12 +87,13 @@ public final class PgVariationApplicationStore {
                         throw new IllegalStateException("Variation balance was not initialized");
                     }
                     Row row = rows.iterator().next();
-                    boolean same = projectId.equals(row.getUUID("project_id"))
+                    // Initialization is an idempotent seed operation. Once variations
+                    // have advanced effective_amount/revision, a retry must still succeed
+                    // when the immutable original contract facts match.
+                    boolean sameOriginal = projectId.equals(row.getUUID("project_id"))
                             && originalValue.amount().compareTo(row.getBigDecimal("original_amount")) == 0
-                            && originalValue.amount().compareTo(row.getBigDecimal("effective_amount")) == 0
-                            && originalValue.currency().getCurrencyCode().equals(row.getString("currency_code").trim())
-                            && row.getLong("revision") == 0L;
-                    if (!same) {
+                            && originalValue.currency().getCurrencyCode().equals(row.getString("currency_code").trim());
+                    if (!sameOriginal) {
                         throw new IllegalStateException(
                                 "Existing variation balance does not match the contract's original value");
                     }

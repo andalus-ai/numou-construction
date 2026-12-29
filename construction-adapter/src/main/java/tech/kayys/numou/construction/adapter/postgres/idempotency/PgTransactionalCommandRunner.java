@@ -25,6 +25,7 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
     private final PgBoqRevisionOperationsFactory boqOperationsFactory;
     private final PgConsultancyOperationsFactory consultancyOperationsFactory;
     private final PgVariationApplicationOperationsFactory variationApplicationOperationsFactory;
+    private final PgVariationAggregateOperationsFactory variationAggregateOperationsFactory;
     private final PgChangeOrderCommandAccessFactory changeOrderCommandAccessFactory;
 
     public PgTransactionalCommandRunner(PgPool pool,
@@ -50,11 +51,13 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
                                         PgBoqRevisionOperationsFactory boqOperationsFactory,
                                         PgConsultancyOperationsFactory consultancyOperationsFactory,
                                         PgVariationApplicationOperationsFactory variationApplicationOperationsFactory,
+                                        PgVariationAggregateOperationsFactory variationAggregateOperationsFactory) {
                                         PgChangeOrderCommandAccessFactory changeOrderCommandAccessFactory) {
         this.pool = Objects.requireNonNull(pool, "pool");
         this.boqOperationsFactory = Objects.requireNonNull(boqOperationsFactory, "boqOperationsFactory");
         this.consultancyOperationsFactory = consultancyOperationsFactory;
         this.variationApplicationOperationsFactory = variationApplicationOperationsFactory;
+        this.variationAggregateOperationsFactory = variationAggregateOperationsFactory;
         this.changeOrderCommandAccessFactory = changeOrderCommandAccessFactory;
     }
 
@@ -69,6 +72,8 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
                             ? null : consultancyOperationsFactory.create(connection),
                     variationApplicationOperationsFactory == null
                             ? null : variationApplicationOperationsFactory.create(connection),
+                    variationAggregateOperationsFactory == null
+                            ? null : variationAggregateOperationsFactory.create(connection));
                     changeOrderCommandAccessFactory == null
                             ? null : changeOrderCommandAccessFactory.create(connection));
             Uni<T> result = work.apply(context);
