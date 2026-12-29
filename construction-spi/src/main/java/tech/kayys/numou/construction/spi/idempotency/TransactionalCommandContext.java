@@ -52,15 +52,6 @@ public interface TransactionalCommandContext {
     }
 
     /**
-     * ChangeOrder aggregate loading and authorization bound to this transaction.
-     * The default fails closed until an adapter supplies a transaction-aware implementation.
-     */
-    default ChangeOrderCommandAccess changeOrders() {
-        throw new UnsupportedOperationException(
-                "Transaction-bound ChangeOrder access is not implemented by this adapter");
-    }
-
-    /**
      * Transaction-bound consultancy writes. Adapters must use this context's
      * connection so the aggregate save and idempotency outcome commit atomically.
      * The default deliberately fails closed for adapters not yet upgraded.
