@@ -55,6 +55,7 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
     private final ConsultancyOperations consultancyOperations;
     private final VariationProposalStore variationProposalStore;
     private final VariationApplicationOperations variationApplicationOperations;
+    private final VariationAggregateOperations variationAggregateOperations;
     private final ChangeOrderCommandAccess changeOrderCommandAccess;
 
     public PgTransactionalCommandContext(SqlConnection connection,
@@ -72,6 +73,8 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
                                          BoqRevisionOperations boqRevisionOperations,
                                          ConsultancyOperations consultancyOperations,
                                          VariationApplicationOperations variationApplicationOperations) {
+        this(connection, boqRevisionOperations, consultancyOperations,
+                variationApplicationOperations, null);
         this(connection, boqRevisionOperations, consultancyOperations, variationApplicationOperations, null);
     }
 
@@ -79,12 +82,14 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
                                          BoqRevisionOperations boqRevisionOperations,
                                          ConsultancyOperations consultancyOperations,
                                          VariationApplicationOperations variationApplicationOperations,
+                                         VariationAggregateOperations variationAggregateOperations) {
                                          ChangeOrderCommandAccess changeOrderCommandAccess) {
         this.connection = Objects.requireNonNull(connection, "connection");
         this.boqRevisionOperations = Objects.requireNonNull(boqRevisionOperations, "boqRevisionOperations");
         this.consultancyOperations = consultancyOperations;
         this.variationProposalStore = new PgVariationProposalStore(connection);
         this.variationApplicationOperations = variationApplicationOperations;
+        this.variationAggregateOperations = variationAggregateOperations;
         this.changeOrderCommandAccess = changeOrderCommandAccess;
     }
 
@@ -166,6 +171,14 @@ public final class PgTransactionalCommandContext implements TransactionalCommand
             return TransactionalCommandContext.super.variationApplications();
         }
         return variationApplicationOperations;
+    }
+
+    @Override
+    public VariationAggregateOperations variationAggregates() {
+        if (variationAggregateOperations == null) {
+            return TransactionalCommandContext.super.variationAggregates();
+        }
+        return variationAggregateOperations;
     }
 
     @Override

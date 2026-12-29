@@ -73,6 +73,18 @@ public final class ChangeOrderItem extends AbstractAggregateRoot<ChangeOrderItem
     }
 
     /**
+     * Rehydrates an item with its persisted identity without emitting domain events.
+     * Unpriced legacy rows remain representable but cannot be used for valuation.
+     */
+    public static ChangeOrderItem reconstitute(
+            ChangeOrderItemId id, UUID changeOrderId, UUID boqItemId, VariationType variationType,
+            BigDecimal quantityDelta, BigDecimal unitRate, String quantityUnit,
+            Currency currency, String justification) {
+        return new ChangeOrderItem(id, changeOrderId, boqItemId, variationType,
+                quantityDelta, unitRate, quantityUnit, currency, justification);
+    }
+
+    /**
      * Legacy numeric calculation only. It has no currency or unit guarantee and
      * must not be used as a budget-control amount.
      */

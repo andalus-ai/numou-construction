@@ -7,6 +7,41 @@ import static org.assertj.core.api.Assertions.*;
 
 class ChangeOrderTest {
     @Test
+    void reconstitutesPersistedChangeOrderWithoutRaisingCreationEvent() {
+        var id = ChangeOrderId.generate();
+        var projectId = UUID.randomUUID();
+        var contractId = UUID.randomUUID();
+
+        var restored = ChangeOrder.reconstitute(id, projectId, contractId, "CO-RESTORED",
+                "Restored variation", ChangeOrderType.DESIGN_CHANGE, "Design revision",
+                ChangeOrderStatus.APPROVED);
+
+        assertThat(restored.id()).isEqualTo(id);
+        assertThat(restored.projectId()).isEqualTo(projectId);
+        assertThat(restored.contractId()).isEqualTo(contractId);
+        assertThat(restored.status()).isEqualTo(ChangeOrderStatus.APPROVED);
+        assertThat(restored.pullDomainEvents()).isEmpty();
+        restored.apply();
+        assertThat(restored.status()).isEqualTo(ChangeOrderStatus.APPLIED);
+        assertThat(restored.pullDomainEvents()).hasSize(1);
+    }
+
+    @Test
+    void reconstitutesChangeOrderItemWithPersistedIdentityAndPricing() {
+        var id = ChangeOrderItemId.generate();
+        var changeOrderId = UUID.randomUUID();
+        var boqItemId = UUID.randomUUID();
+        var restored = ChangeOrderItem.reconstitute(id, changeOrderId, boqItemId,
+                VariationType.ADD_QUANTITY, BigDecimal.valueOf(3), BigDecimal.valueOf(125),
+                "m3", java.util.Currency.getInstance("IDR"), "Restored item");
+
+        assertThat(restored.id()).isEqualTo(id);
+        assertThat(restored.changeOrderId()).isEqualTo(changeOrderId);
+        assertThat(restored.boqItemId()).isEqualTo(boqItemId);
+        assertThat(restored.financialImpact().amount()).isEqualByComparingTo("375");
+    }
+
+    @Test
     void shouldCreateSubmitReviewAndApproveChangeOrder() {
         var projectId = UUID.randomUUID();
         var changeOrder = ChangeOrder.create(projectId, UUID.randomUUID(), "CO-001", "Foundation Depth Increase",

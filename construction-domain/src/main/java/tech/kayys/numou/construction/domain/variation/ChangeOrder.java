@@ -21,7 +21,7 @@ public final class ChangeOrder extends AbstractAggregateRoot<ChangeOrderId> {
     private ChangeOrderStatus status;
     private String reason;
 
-    private ChangeOrder(ChangeOrderId id, UUID projectId, UUID contractId, String orderNumber, String title, ChangeOrderType type, String reason) {
+    private ChangeOrder(ChangeOrderId id, UUID projectId, UUID contractId, String orderNumber, String title, ChangeOrderType type, String reason, ChangeOrderStatus status) {
         super(id);
         this.projectId = Objects.requireNonNull(projectId, "Project id cannot be null");
         this.contractId = Objects.requireNonNull(contractId, "Construction contract id cannot be null");
@@ -29,14 +29,24 @@ public final class ChangeOrder extends AbstractAggregateRoot<ChangeOrderId> {
         this.title = requireText(title, "Title");
         this.type = Objects.requireNonNull(type, "Type cannot be null");
         this.reason = normalizeOptionalText(reason);
-        this.status = ChangeOrderStatus.DRAFT;
+        this.status = Objects.requireNonNull(status, "Change order status cannot be null");
     }
 
     public static ChangeOrder create(UUID projectId, UUID contractId, String orderNumber, String title, ChangeOrderType type, String reason) {
-        var changeOrder = new ChangeOrder(ChangeOrderId.generate(), projectId, contractId, orderNumber, title, type, reason);
+        var changeOrder = new ChangeOrder(ChangeOrderId.generate(), projectId, contractId, orderNumber, title, type, reason, ChangeOrderStatus.DRAFT);
         changeOrder.raise(new ChangeOrderCreated(UUID.randomUUID(), Instant.now(), changeOrder.id().value(),
                 projectId, contractId, orderNumber, type));
         return changeOrder;
+    }
+
+    /**
+     * Rehydrates persisted state without emitting a creation/domain event.
+     * The adapter must establish tenant, project and contract ownership first.
+     */
+    public static ChangeOrder reconstitute(
+            ChangeOrderId id, UUID projectId, UUID contractId, String orderNumber,
+            String title, ChangeOrderType type, String reason, ChangeOrderStatus status) {
+        return new ChangeOrder(id, projectId, contractId, orderNumber, title, type, reason, status);
     }
 
     /** Guards proposal writes against the current aggregate state and aggregate identity. */

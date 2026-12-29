@@ -1,18 +1,19 @@
 package tech.kayys.numou.construction.spi.variation;
 
+import io.smallrye.mutiny.Uni;
 import tech.kayys.numou.construction.domain.variation.ChangeOrder;
 
 import java.util.UUID;
 
 /**
- * Transaction-bound ChangeOrder loading and authorization for variation commands.
- * Implementations must load the aggregate for update using the transaction context
- * that exposes this port, enforce tenant scope, and fail closed on authorization.
+ * Tenant-scoped asynchronous ChangeOrder access for variation commands.
+ * Implementations must use the supplied command transaction and fail closed
+ * when the aggregate is missing or authorization cannot be established.
  */
 public interface ChangeOrderCommandAccess {
-    ChangeOrder findForUpdate(String tenantId, UUID changeOrderId);
+    Uni<ChangeOrder> findForUpdate(String tenantId, UUID changeOrderId);
 
-    void requireCanRevise(String tenantId, UUID changeOrderId, UUID actorId);
+    Uni<Void> requireCanRevise(String tenantId, UUID changeOrderId, UUID actorId);
 
-    void requireCanReview(String tenantId, UUID changeOrderId, UUID actorId);
+    Uni<Void> requireCanReview(String tenantId, UUID changeOrderId, UUID actorId);
 }
