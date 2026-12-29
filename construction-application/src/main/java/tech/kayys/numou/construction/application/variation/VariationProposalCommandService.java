@@ -36,6 +36,10 @@ public final class VariationProposalCommandService {
         commandContext.validate();
         return transactions.inTransaction(tx -> {
             var access = tx.changeOrders();
+            ChangeOrder aggregate = Objects.requireNonNull(
+                    access.findForUpdate(commandContext.tenantId(), changeOrderId), "Change order not found");
+            access.requireCanRevise(commandContext.tenantId(), changeOrderId, commandContext.actorId());
+            aggregate.assertProposalRevisionAllowed(changeOrderId);
             var store = tx.variationProposals();
             return access.findForUpdate(commandContext.tenantId(), changeOrderId)
                     .onItem().ifNull().failWith(() -> new IllegalStateException("Change order not found"))
@@ -89,7 +93,11 @@ public final class VariationProposalCommandService {
         requireKey(idempotencyKey);
         commandContext.validate();
         return transactions.inTransaction(tx -> {
-            var access = tx.changeOrders();
+            var access = commandContext.changeOrders(tx);
+            ChangeOrder aggregate = Objects.requireNonNull(
+                    access.findForUpdate(changeOrderId), "Change order not found");
+            access.requireCanReview(commandContext.tenantId(), changeOrderId, commandContext.actorId());
+            aggregate.assertProposalDecisionAllowed(changeOrderId);
             var store = tx.variationProposals();
             return access.findForUpdate(commandContext.tenantId(), changeOrderId)
                     .onItem().ifNull().failWith(() -> new IllegalStateException("Change order not found"))
