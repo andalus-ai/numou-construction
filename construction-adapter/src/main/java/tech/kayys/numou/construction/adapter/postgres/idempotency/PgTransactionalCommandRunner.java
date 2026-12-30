@@ -10,16 +10,7 @@ import tech.kayys.numou.construction.spi.idempotency.TransactionalCommandRunner;
 import java.util.Objects;
 import java.util.function.Function;
 
-/**
- * Runs a command callback in one PostgreSQL transaction. Mutiny's withTransaction
- * commits on successful completion and rolls back when the returned Uni fails.
- *
- * <p>Deliberately not a CDI bean: this adapter module is a plain library jar (no
- * quarkus-maven-plugin), and the {@link PgBoqRevisionOperationsFactory} dependency is
- * application-specific. Annotating this class made every Quarkus boot fail with
- * UnsatisfiedResolutionException because no such bean is ever produced. Callers
- * construct it explicitly, e.g. {@code new PgTransactionalCommandRunner(pool, factory)}.
- */
+/** Runs command callbacks on one PostgreSQL connection and transaction. */
 public class PgTransactionalCommandRunner implements TransactionalCommandRunner {
     private final PgPool pool;
     private final PgBoqRevisionOperationsFactory boqOperationsFactory;
@@ -28,30 +19,34 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
     private final PgVariationAggregateOperationsFactory variationAggregateOperationsFactory;
     private final PgChangeOrderCommandAccessFactory changeOrderCommandAccessFactory;
 
-    public PgTransactionalCommandRunner(PgPool pool,
-                                        PgBoqRevisionOperationsFactory boqOperationsFactory) {
-        this(pool, boqOperationsFactory, new DefaultPgConsultancyOperationsFactory(), null);
+    public PgTransactionalCommandRunner(PgPool pool, PgBoqRevisionOperationsFactory boqOperationsFactory) {
+        this(pool, boqOperationsFactory, new DefaultPgConsultancyOperationsFactory(), null, null, null);
     }
 
-    public PgTransactionalCommandRunner(PgPool pool,
-                                        PgBoqRevisionOperationsFactory boqOperationsFactory,
+    public PgTransactionalCommandRunner(PgPool pool, PgBoqRevisionOperationsFactory boqOperationsFactory,
                                         PgConsultancyOperationsFactory consultancyOperationsFactory) {
-        this(pool, boqOperationsFactory, consultancyOperationsFactory, null);
+        this(pool, boqOperationsFactory, consultancyOperationsFactory, null, null, null);
     }
 
-    public PgTransactionalCommandRunner(PgPool pool,
-                                        PgBoqRevisionOperationsFactory boqOperationsFactory,
+    public PgTransactionalCommandRunner(PgPool pool, PgBoqRevisionOperationsFactory boqOperationsFactory,
                                         PgConsultancyOperationsFactory consultancyOperationsFactory,
                                         PgVariationApplicationOperationsFactory variationApplicationOperationsFactory) {
         this(pool, boqOperationsFactory, consultancyOperationsFactory,
-                variationApplicationOperationsFactory, null);
+                variationApplicationOperationsFactory, null, null);
     }
 
-    public PgTransactionalCommandRunner(PgPool pool,
-                                        PgBoqRevisionOperationsFactory boqOperationsFactory,
+    public PgTransactionalCommandRunner(PgPool pool, PgBoqRevisionOperationsFactory boqOperationsFactory,
                                         PgConsultancyOperationsFactory consultancyOperationsFactory,
                                         PgVariationApplicationOperationsFactory variationApplicationOperationsFactory,
                                         PgVariationAggregateOperationsFactory variationAggregateOperationsFactory) {
+        this(pool, boqOperationsFactory, consultancyOperationsFactory,
+                variationApplicationOperationsFactory, variationAggregateOperationsFactory, null);
+    }
+
+    public PgTransactionalCommandRunner(PgPool pool, PgBoqRevisionOperationsFactory boqOperationsFactory,
+                                        PgConsultancyOperationsFactory consultancyOperationsFactory,
+                                        PgVariationApplicationOperationsFactory variationApplicationOperationsFactory,
+                                        PgVariationAggregateOperationsFactory variationAggregateOperationsFactory,
                                         PgChangeOrderCommandAccessFactory changeOrderCommandAccessFactory) {
         this.pool = Objects.requireNonNull(pool, "pool");
         this.boqOperationsFactory = Objects.requireNonNull(boqOperationsFactory, "boqOperationsFactory");
@@ -68,12 +63,11 @@ public class PgTransactionalCommandRunner implements TransactionalCommandRunner 
             TransactionalCommandContext context = new PgTransactionalCommandContext(
                     connection,
                     boqOperationsFactory.create(connection),
-                    consultancyOperationsFactory == null
-                            ? null : consultancyOperationsFactory.create(connection),
+                    consultancyOperationsFactory == null ? null : consultancyOperationsFactory.create(connection),
                     variationApplicationOperationsFactory == null
                             ? null : variationApplicationOperationsFactory.create(connection),
                     variationAggregateOperationsFactory == null
-                            ? null : variationAggregateOperationsFactory.create(connection));
+                            ? null : variationAggregateOperationsFactory.create(connection),
                     changeOrderCommandAccessFactory == null
                             ? null : changeOrderCommandAccessFactory.create(connection));
             Uni<T> result = work.apply(context);
